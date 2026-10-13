@@ -14,10 +14,9 @@ The kit's tools use only documented Microsoft Graph endpoints.
 | Federated credential that trusts one GitHub repository and environment | IAM team | Agent ID Developer | Once per blueprint |
 | Permissions agents inherit | IAM team | Agent ID Developer | Once per blueprint |
 | Tenant-wide consent for those permissions | IAM team | Cloud Application Administrator or Application Administrator | Once per blueprint |
-| Agent registry permission, for agents not published to Teams | IAM team | Privileged Role Administrator | Once per blueprint |
 | Readiness check | IAM team | Global Reader | Once per blueprint |
 | Project configuration, the workflow and its variables | Engineering | None in Entra; admin access to the GitHub repository | Once per project |
-| Agent identity and registry entry | Engineering's pipeline | None: it signs in as the blueprint | Every agent |
+| Agent identity | Engineering's pipeline | None: it signs in as the blueprint | Every agent |
 | Observability application role, only when needed | An administrator, at engineering's request | Application Administrator | Rarely |
 | Observability, Work IQ tools and hosting code | Engineering | None in Entra | Every agent |
 | Package upload and activation | Microsoft 365 administrator | AI Administrator | Every agent |
@@ -32,7 +31,7 @@ Microsoft's Agent 365 pages name a Global Administrator for consent, because the
 
 - The kit in the agent's repository, as in the [Quick start](../README.md#quick-start).
 - Node.js 18 or later, and the Azure CLI for the IAM team's check.
-- For the IAM team: **Agent ID Developer** or **Agent ID Administrator**, and for consent a **Cloud Application Administrator** or **Application Administrator**. With the agent registry, also a **Privileged Role Administrator**.
+- For the IAM team: **Agent ID Developer** or **Agent ID Administrator**, and for consent a **Cloud Application Administrator** or **Application Administrator**.
 - A sponsor group. It must be a **Microsoft 365 group** or a **dynamic group**; Entra rejects an assigned security group as a sponsor.
 - The GitHub repository that will run the pipeline, and its numeric id:
 
@@ -48,7 +47,7 @@ Microsoft's Agent 365 pages name a Global Administrator for consent, because the
    node .a365-kit/iam-provisioning.mjs --plan --name "Contoso Travel Blueprint" --sponsor-group <group id> --owner <user id> --repo contoso/travel-agent --repo-id <repository id> --scopes Mail.Send,Calendars.Read
    ```
 
-   Add `--registry` if the agent will not be published to Teams and Microsoft 365 Copilot. Add `--environment NAME` if the pipeline uses an environment other than `production`.
+   Add `--environment NAME` if the pipeline uses an environment other than `production`.
 
 2. **Run the requests in order**, in Graph Explorer or with `Invoke-MgGraphRequest`. Record the blueprint's `id` and `appId` from step 1, and the principal's `id` from step 2; later steps need them.
 
@@ -76,7 +75,7 @@ The check also warns about things that work but weaken the model, such as a clie
 
    This writes the blueprint into `a365.config.json` and `a365.generated.config.json`, so the kit's other skills find it, and prints the `gh variable set` commands for the repository. It refuses to replace a different value already in those files unless you add `--force`.
 
-2. **Set the repository variables** it printed. Fill in the agent's display name, and, when the hand-off includes the agent registry, the owners' user object ids:
+2. **Set the repository variables** it printed, filling in the agent's display name:
 
    ```bash
    gh variable set AGENT_DISPLAY_NAME --body "Contoso Travel Agent"
@@ -84,7 +83,7 @@ The check also warns about things that work but weaken the model, such as a clie
 
 3. **Create the GitHub environment** named in the hand-off, `production` unless the IAM team chose another. The federated credential trusts that environment only. Add required reviewers to it if creating an identity should need an approval.
 
-4. **Add the workflow.** Copy `.a365-kit/addons/iam-provisioning/references/register-agent.yml` to `.github/workflows/register-agent.yml`. If the IAM team granted the registry permission, add `--register` to the end of its last line.
+4. **Add the workflow.** Copy `.a365-kit/addons/iam-provisioning/references/register-agent.yml` to `.github/workflows/register-agent.yml`. The agent enters the Agent 365 registry when it is uploaded and activated in the Microsoft 365 admin center, as in the guide.
 
 5. **Test it once without creating anything.** Add `--dry-run` to the last line, run the workflow from the **Actions** tab, and check that it signs in and reports what it would create. Then remove `--dry-run`.
 
@@ -107,14 +106,14 @@ The check also warns about things that work but weaken the model, such as a clie
 | `GitHub did not issue an OIDC token` | The job lacks `permissions: id-token: write`. |
 | `No sponsor specified` | `AGENT_SPONSOR_GROUP_ID` is not set. |
 | `Invalid sponsor group type` | The sponsor is an assigned security group. Use a Microsoft 365 or dynamic group. |
-| `403` from the agent registry | The blueprint lacks `AgentInstance.ReadWrite.ManagedBy`. The IAM team runs step 6 of `--plan --registry`. |
+| `403` creating the identity | The blueprint lacks `AgentIdentity.CreateAsManager`, which Entra grants it on creation. Ask the IAM team to run `--check`. |
 | `AGENT_IDENTITY_ID ... belongs to another blueprint` | The variable was copied from another project. Clear it or correct it. |
 
 ## Limits
 
 - The kit prints the IAM team's requests and checks them; it does not make them. A mode that applies the plan for the IAM team is planned.
 - The blueprint's own sign-in can create an agent identity and read one by id, but cannot list identities. That is why the pipeline keeps the identity's id in `AGENT_IDENTITY_ID`.
-- The agent registry API is in beta.
+- The pipeline does not add the agent to the agent registry. Microsoft retired the Graph registry API it could use; the upload and activation in the admin center registers the agent.
 - Assigning an application role, such as the observability role, needs an administrator. The pipeline cannot do it.
 - A messaging endpoint, and any permission added later, are changes to the blueprint, so they go back to the IAM team.
 
@@ -123,4 +122,4 @@ The check also warns about things that work but weaken the model, such as a clie
 - Offline tests cover the plan, every check outcome, the hand-off file and the pipeline's calls against a simulated Microsoft Graph and GitHub.
 - The read-only check ran against a live tenant on 12 October 2026 and reported the blueprint's owner, sponsors, principal, inheritable permissions and consent correctly.
 - In a GitHub Copilot CLI 1.0.89 dry run, *Onboard this agent with separation of duties.* selected the add-on, which gave each team its commands and declined to run `a365 setup all`.
-- The pipeline has not yet created an identity in a live tenant. Run it once with `--dry-run` first, as in step 5 above.
+- On 13 October 2026 the pipeline ran live in GitHub Actions with `--dry-run`: GitHub's token was exchanged through a federated credential for a blueprint token with no secret, and the script found an existing agent identity and confirmed it belonged to the blueprint. It has not yet created an identity in a live tenant. Run it once with `--dry-run` first, as in step 5 above.

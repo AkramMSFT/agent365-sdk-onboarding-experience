@@ -478,7 +478,7 @@ Checks and grants the Agent 365 observability permission (Agent365.Observability
 
 **Full instructions:** [.a365-kit/addons/iam-provisioning/SKILL.md](../.a365-kit/addons/iam-provisioning/SKILL.md)
 
-Onboards an agent when the customer's IAM team must own the agent blueprint, so that one developer never runs `a365 setup all` with identity rights. The IAM team creates the blueprint, its sponsor and owner, a GitHub federated credential and the consent, from a printed plan and a read-only check, and hands engineering identifiers only. Engineering's GitHub pipeline then signs in as the blueprint, with no secret, and creates the agent identity and, optionally, its agent registry entry. Use when the user says "our IAM team creates the blueprint", "separation of duties", "least-privilege onboarding", "we cannot run a365 setup all", "developers must not create identities" or "register agents from a pipeline". Kit add-on, not part of Microsoft's skills.
+Onboards an agent when the customer's IAM team must own the agent blueprint, so that one developer never runs `a365 setup all` with identity rights. The IAM team creates the blueprint, its sponsor and owner, a GitHub federated credential and the consent, from a printed plan and a read-only check, and hands engineering identifiers only. Engineering's GitHub pipeline then signs in as the blueprint, with no secret, and creates the agent identity. Use when the user says "our IAM team creates the blueprint", "separation of duties", "least-privilege onboarding", "we cannot run a365 setup all", "developers must not create identities" or "register agents from a pipeline". Kit add-on, not part of Microsoft's skills.
 
 ## Add-on: test-local-channel
 

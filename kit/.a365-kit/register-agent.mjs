@@ -1,39 +1,35 @@
 #!/usr/bin/env node
 // Runs in engineering's pipeline. Signs in as the blueprint the IAM team created, through the
-// GitHub federated credential, then creates or reuses the agent identity and, with --register,
-// its entry in the agent registry. It can do only what the blueprint was granted.
+// GitHub federated credential, then creates or reuses the agent identity. It can do only what
+// the blueprint was granted.
 import fs from 'node:fs';
-import { GUID, GRAPH, UsageError, GraphError, graphClient, q, launchedDirectly } from './lib/graph.mjs';
+import { GUID, GRAPH, UsageError, GraphError, graphClient, launchedDirectly } from './lib/graph.mjs';
 
 export const EXIT = { ok: 0, failed: 1, usage: 2 };
 const TOKEN_EXCHANGE_AUDIENCE = 'api://AzureADTokenExchange';
 
-const HELP = `Usage: node .a365-kit/register-agent.mjs --name NAME [--register] [--dry-run]
+const HELP = `Usage: node .a365-kit/register-agent.mjs --name NAME [--dry-run]
 
 Signs in as the agent blueprint and creates the agent identity, or reuses the one an earlier
 run created. Meant for a GitHub Actions job with "id-token: write".
 
   --name NAME     The agent identity's display name.
-  --register      Also add the agent to the agent registry, unless it is there already.
   --dry-run       Sign in and look things up, but create nothing.
 
 Environment (repository variables in the workflow):
   TENANT_ID, AGENT_BLUEPRINT_APP_ID   required
   AGENT_SPONSOR_GROUP_ID              required to create an identity
   AGENT_IDENTITY_ID                   the identity an earlier run created; reused when set
-  AGENT_BLUEPRINT_OBJECT_ID           required with --register
-  AGENT_OWNER_IDS                     with --register: owner object ids, comma separated
   A365_BLUEPRINT_CLIENT_SECRET        local testing only, when there is no GitHub token
 
 Exit codes: 0 done, 1 a Microsoft call failed, 2 usage or sign-in problem.
 `;
 
 export function parseArgs(argv) {
-  const o = { register: false, dryRun: false };
+  const o = { dryRun: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--help' || a === '-h') o.help = true;
-    else if (a === '--register') o.register = true;
     else if (a === '--dry-run') o.dryRun = true;
     else if (a === '--name') {
       if (i + 1 >= argv.length || argv[i + 1].startsWith('--')) throw new UsageError('--name needs a value');
@@ -45,22 +41,16 @@ export function parseArgs(argv) {
   return o;
 }
 
-export function readEnv(env, o) {
+export function readEnv(env) {
   const e = {
-    tenant: env.TENANT_ID, blueprintAppId: env.AGENT_BLUEPRINT_APP_ID, blueprintObjectId: env.AGENT_BLUEPRINT_OBJECT_ID,
+    tenant: env.TENANT_ID, blueprintAppId: env.AGENT_BLUEPRINT_APP_ID,
     sponsorGroup: env.AGENT_SPONSOR_GROUP_ID, identityId: env.AGENT_IDENTITY_ID,
-    ownerIds: (env.AGENT_OWNER_IDS ?? '').split(/[,\s]+/).filter(Boolean),
   };
   const need = (k, label) => { if (!GUID.test(e[k] ?? '')) throw new UsageError(`${label} is missing or not a GUID.`); };
   need('tenant', 'TENANT_ID');
   need('blueprintAppId', 'AGENT_BLUEPRINT_APP_ID');
-  for (const [k, label] of [['identityId', 'AGENT_IDENTITY_ID'], ['sponsorGroup', 'AGENT_SPONSOR_GROUP_ID'], ['blueprintObjectId', 'AGENT_BLUEPRINT_OBJECT_ID']]) {
+  for (const [k, label] of [['identityId', 'AGENT_IDENTITY_ID'], ['sponsorGroup', 'AGENT_SPONSOR_GROUP_ID']]) {
     if (e[k] && !GUID.test(e[k])) throw new UsageError(`${label} is not a GUID: ${e[k]}`);
-  }
-  if (e.ownerIds.some(x => !GUID.test(x))) throw new UsageError('AGENT_OWNER_IDS holds a value that is not a GUID.');
-  if (o.register) {
-    need('blueprintObjectId', 'AGENT_BLUEPRINT_OBJECT_ID');
-    if (!e.ownerIds.length) throw new UsageError('AGENT_OWNER_IDS is required with --register: the registry needs at least one owner.');
   }
   return e;
 }
@@ -134,25 +124,6 @@ export async function ensureIdentity(g, e, o, log) {
   return { id: made.id, created: true };
 }
 
-export async function ensureRegistration(g, e, o, identityId, log) {
-  if (!identityId) { log('Agent registry      would add the new identity'); return null; }
-  const existing = (await g.get(`/beta/agentRegistry/agentInstances?$filter=${q(`agentIdentityId eq '${identityId}'`)}&$select=id,displayName`)).value ?? [];
-  if (existing.length) {
-    log(`Agent registry      already listed (${existing[0].id})`);
-    return existing[0].id;
-  }
-  if (o.dryRun) { log('Agent registry      would add it'); return null; }
-  const made = await g.post('/beta/agentRegistry/agentInstances', {
-    displayName: o.name,
-    ownerIds: e.ownerIds,
-    managedBy: e.blueprintAppId,
-    agentIdentityBlueprintId: e.blueprintObjectId,
-    agentIdentityId: identityId,
-  });
-  log(`Agent registry      added (${made.id})`);
-  return made.id;
-}
-
 function appendTo(file, text) {
   if (file) fs.appendFileSync(file, text);
 }
@@ -165,14 +136,12 @@ export async function main(argv, deps = {}) {
   try {
     const o = parseArgs(argv);
     if (o.help) { log(HELP); return EXIT.ok; }
-    const e = readEnv(env, o);
+    const e = readEnv(env);
     const g = graphClient(await blueprintToken(env, e, fetchImpl), fetchImpl);
     log(`Blueprint           ${e.blueprintAppId} (tenant ${e.tenant})${o.dryRun ? ', dry run' : ''}`);
     const identity = await ensureIdentity(g, e, o, log);
-    const instanceId = o.register ? await ensureRegistration(g, e, o, identity.id, log) : null;
 
     if (identity.id) appendTo(env.GITHUB_OUTPUT, `agent_identity_id=${identity.id}\n`);
-    if (instanceId) appendTo(env.GITHUB_OUTPUT, `agent_instance_id=${instanceId}\n`);
     if (identity.created) {
       const next = `Set the repository variable AGENT_IDENTITY_ID to ${identity.id} so later runs reuse this identity:\n  gh variable set AGENT_IDENTITY_ID --body ${identity.id}`;
       log('');

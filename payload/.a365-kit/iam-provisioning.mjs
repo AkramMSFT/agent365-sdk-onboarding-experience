@@ -14,7 +14,6 @@ export const OBSERVABILITY_APP_ID = '9b975845-388f-4429-889e-eab1ef63949c';
 export const OTEL_WRITE = 'Agent365.Observability.OtelWrite';
 export const GITHUB_ISSUER = 'https://token.actions.githubusercontent.com';
 export const TOKEN_EXCHANGE_AUDIENCE = 'api://AzureADTokenExchange';
-export const REGISTRY_ROLES = ['AgentInstance.ReadWrite.ManagedBy', 'AgentInstance.ReadWrite.All'];
 export const EXIT = { ok: 0, usage: 2, notReady: 3 };
 
 const HELP = `Usage: node .a365-kit/iam-provisioning.mjs --plan | --check | --use-handoff FILE [options]
@@ -40,7 +39,6 @@ Options:
   --repo-id N             The repository's numeric id, from: gh api repos/OWNER/NAME --jq .id
   --scopes LIST           Microsoft Graph delegated scopes the agents inherit, comma separated.
   --no-observability      Leave out the Agent 365 observability permission.
-  --registry              Let the pipeline add agents to the agent registry (non-Microsoft 365 agents).
   --config-dir DIR        Folder holding the a365 config files. Default: .
   --force                 With --use-handoff: replace different values already in the config files.
 
@@ -48,7 +46,7 @@ Exit codes: 0 ready, 2 usage or sign-in problem, 3 not ready.
 `;
 
 export function parseArgs(argv) {
-  const o = { mode: null, environment: 'production', scopes: [], observability: true, registry: false, configDir: '.', force: false };
+  const o = { mode: null, environment: 'production', scopes: [], observability: true, configDir: '.', force: false };
   const value = (i, name) => {
     if (i + 1 >= argv.length || argv[i + 1].startsWith('--')) throw new UsageError(`${name} needs a value`);
     return argv[i + 1];
@@ -72,7 +70,6 @@ export function parseArgs(argv) {
     else if (a === '--repo-id') o.repoId = value(i++, a);
     else if (a === '--scopes') o.scopes = [...new Set(value(i++, a).split(/[,\s]+/).filter(Boolean))];
     else if (a === '--no-observability') o.observability = false;
-    else if (a === '--registry') o.registry = true;
     else if (a === '--config-dir') o.configDir = value(i++, a);
     else if (a === '--force') o.force = true;
     else throw new UsageError(`Unknown option: ${a}`);
@@ -198,26 +195,12 @@ export function plan(o) {
     say('  Administrator runs grant-observability.mjs --grant in its project; the pipeline cannot.');
   }
   say('');
-  let step = 6;
-  if (o.registry) {
-    say(`${step++}. Let the pipeline add agents to the agent registry`);
-    say('  This is a Microsoft Graph application permission, so it needs a Privileged Role Administrator.');
-    say(`  GET ${GRAPH}/v1.0/servicePrincipals?$filter=appId eq '${GRAPH_APP_ID}'&$select=id,appRoles`);
-    say(`  Take the id of the ${REGISTRY_ROLES[0]} app role from the response.`);
-    request('POST', '/v1.0/servicePrincipals/<blueprint principal id>/appRoleAssignments', {
-      principalId: '<blueprint principal id>', resourceId: '<Microsoft Graph service principal id>', appRoleId: `<id of ${REGISTRY_ROLES[0]}>`,
-    });
-    say('  Agents published to Teams and Microsoft 365 Copilot are added by the admin centre upload');
-    say('  instead, and do not need this.');
-    say('');
-  }
-  say(`${step}. Check the blueprint and hand off its identifiers`);
+  say('6. Check the blueprint and hand off its identifiers');
   const args = [`--blueprint-app-id <blueprint appId>`, `--sponsor-group ${sponsor}`, `--repo ${repo}`];
   if (o.repoId) args.push(`--repo-id ${o.repoId}`);
   if (o.environment !== 'production') args.push(`--environment ${o.environment}`);
   if (o.scopes.length) args.push(`--scopes ${o.scopes.join(',')}`);
   if (!o.observability) args.push('--no-observability');
-  if (o.registry) args.push('--registry');
   say(`  node .a365-kit/iam-provisioning.mjs --check ${args.join(' ')} --write-handoff a365.handoff.json`);
   say('  The file holds identifiers only. Send it to engineering the way your organisation shares');
   say('  configuration. Issue a client secret only if a pipeline cannot use the federated credential.');
@@ -289,7 +272,7 @@ export async function check(g, ids, o) {
     g.get(`/v1.0/servicePrincipals?$filter=${q(`appId eq '${bp.appId}'`)}&$select=id,displayName`).then(r => r.value ?? []),
     g.get(`/beta/applications/${bp.id}/federatedIdentityCredentials`).then(r => r.value ?? []),
     g.get(`/v1.0/applications/${bp.id}/microsoft.graph.agentIdentityBlueprint/inheritablePermissions`).then(r => r.value ?? []),
-    g.get(`/v1.0/servicePrincipals?$filter=${q(`appId eq '${GRAPH_APP_ID}'`)}&$select=id,appRoles`).then(r => (r.value ?? [])[0]),
+    g.get(`/v1.0/servicePrincipals?$filter=${q(`appId eq '${GRAPH_APP_ID}'`)}&$select=id`).then(r => (r.value ?? [])[0]),
     o.observability ? g.get(`/v1.0/servicePrincipals?$filter=${q(`appId eq '${OBSERVABILITY_APP_ID}'`)}&$select=id,displayName`).then(r => (r.value ?? [])[0]) : null,
   ]);
 
@@ -359,14 +342,6 @@ export async function check(g, ids, o) {
     else add(consented(obsSp.id).includes(OTEL_WRITE) ? 'ok' : 'MISSING', 'Observability consent', consented(obsSp.id).includes(OTEL_WRITE) ? OTEL_WRITE : `${OTEL_WRITE} is not consented tenant-wide`);
   }
 
-  if (o.registry) {
-    const roleIds = new Set((graphSp?.appRoles ?? []).filter(r => REGISTRY_ROLES.includes(r.value)).map(r => r.id));
-    const assigned = principal
-      ? ((await g.get(`/v1.0/servicePrincipals/${principal.id}/appRoleAssignments`)).value ?? []).some(a => a.resourceId === graphSp?.id && roleIds.has(a.appRoleId))
-      : false;
-    add(assigned ? 'ok' : 'MISSING', 'Agent registry permission', assigned ? REGISTRY_ROLES.join(' or ') : `the blueprint principal needs ${REGISTRY_ROLES[0]}`);
-  }
-
   return {
     rows,
     handoff: {
@@ -379,7 +354,6 @@ export async function check(g, ids, o) {
       github: o.repo ? { repository: o.repo, environment: o.environment } : null,
       inheritedScopes: needGraph,
       observability: o.observability,
-      registry: o.registry,
       checkedUtc: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
     },
   };
@@ -432,7 +406,6 @@ export function githubSetup(h) {
   const vars = [
     ['TENANT_ID', h.tenantId],
     ['AGENT_BLUEPRINT_APP_ID', h.blueprintAppId],
-    ['AGENT_BLUEPRINT_OBJECT_ID', h.blueprintObjectId],
     ...(h.sponsorGroupId ? [['AGENT_SPONSOR_GROUP_ID', h.sponsorGroupId]] : []),
   ];
   return vars.map(([k, v]) => `gh variable set ${k} --body ${v}`);
@@ -458,7 +431,6 @@ export async function main(argv, deps = {}) {
       log('Set these repository variables, then add the workflow from the iam-provisioning add-on:');
       for (const l of githubSetup(h)) log('  ' + l);
       log('  gh variable set AGENT_DISPLAY_NAME --body "<the agent\'s display name>"');
-      if (h.registry) log('  gh variable set AGENT_OWNER_IDS --body "<owner user object ids, comma separated>"');
       if (h.github) log(`Create the GitHub environment "${h.github.environment}" in ${h.github.repository}; the federated credential trusts only that environment.`);
       if (!o.identity) log('After the first run, set AGENT_IDENTITY_ID to the id it reports, and run this again with --identity <id>.');
       return EXIT.ok;

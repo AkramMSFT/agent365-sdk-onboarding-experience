@@ -21,7 +21,6 @@ const GROUP = '77777777-7777-7777-7777-777777777777';
 const OWNER = '88888888-8888-8888-8888-888888888888';
 const GRAPH_SP = '99999999-9999-9999-9999-999999999999';
 const OBS_SP = '22222222-2222-2222-2222-222222222222';
-const REG_ROLE = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 const IDENTITY = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
 const OTHER_BP = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
 const GRAPH_APP_ID = '00000003-0000-0000-c000-000000000000';
@@ -62,7 +61,6 @@ function tenant(over = {}) {
       { clientId: BP_SP, consentType: 'AllPrincipals', resourceId: GRAPH_SP, scope: 'Mail.Send Calendars.Read' },
       { clientId: BP_SP, consentType: 'AllPrincipals', resourceId: OBS_SP, scope: OTEL_WRITE },
     ],
-    assignments: [{ resourceId: GRAPH_SP, appRoleId: REG_ROLE }],
     ...over,
   };
 }
@@ -88,13 +86,12 @@ function fakeGraph(t) {
     if (p === `/v1.0/groups/${GROUP}`) return t.group ? reply(200, t.group) : graphError(404, 'Request_ResourceNotFound', 'not found');
     if (p === '/v1.0/servicePrincipals' && filter.includes(BP_APP)) return reply(200, { value: t.principal ? [t.principal] : [] });
     if (p === '/v1.0/servicePrincipals' && filter.includes(GRAPH_APP_ID)) {
-      return reply(200, { value: [{ id: GRAPH_SP, appRoles: [{ id: REG_ROLE, value: 'AgentInstance.ReadWrite.ManagedBy' }, { id: 'dddddddd-dddd-dddd-dddd-dddddddddddd', value: 'User.Read.All' }] }] });
+      return reply(200, { value: [{ id: GRAPH_SP }] });
     }
     if (p === '/v1.0/servicePrincipals' && filter.includes(OBSERVABILITY_APP_ID)) return reply(200, { value: [{ id: OBS_SP, displayName: 'maven-prod' }] });
     if (p === `/beta/applications/${BP_OBJ}/federatedIdentityCredentials`) return reply(200, { value: t.fics });
     if (p === `/v1.0/applications/${BP_OBJ}/microsoft.graph.agentIdentityBlueprint/inheritablePermissions`) return reply(200, { value: t.inheritable });
     if (p === '/v1.0/oauth2PermissionGrants') return reply(200, { value: t.grants.filter(g => filter.includes(g.clientId)) });
-    if (p === `/v1.0/servicePrincipals/${BP_SP}/appRoleAssignments`) return reply(200, { value: t.assignments });
     return graphError(404, 'NotFound', `unexpected ${method} ${p}`);
   };
   return { fetch, calls };
@@ -122,16 +119,16 @@ test('a ready blueprint passes, reads only, and writes a hand-off of identifiers
   const dir = tmp();
   const file = path.join(dir, 'a365.handoff.json');
   const g = fakeGraph(tenant());
-  const r = await runIam(checkArgs('--registry', '--write-handoff', file), g);
+  const r = await runIam(checkArgs('--write-handoff', file), g);
   assert.equal(r.code, iam.EXIT.ok, r.out + r.err);
   assert.ok(g.calls.every(c => c.method === 'GET'));
   for (const what of ['Blueprint', 'Human owner', 'Blueprint sponsors', 'Sponsor group for new agents', 'Blueprint principal',
-    'Pipeline trust', 'Inherited Graph scopes', 'Tenant-wide consent, Graph', 'Inherited observability', 'Observability consent', 'Agent registry permission']) {
+    'Pipeline trust', 'Inherited Graph scopes', 'Tenant-wide consent, Graph', 'Inherited observability', 'Observability consent']) {
     assert.ok(row(r.out, what, 'ok'), `${what} should be ok:\n${r.out}`);
   }
   const h = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.deepEqual(Object.keys(h).sort(), ['blueprintAppId', 'blueprintObjectId', 'blueprintPrincipalId', 'checkedUtc', 'github',
-    'inheritedScopes', 'observability', 'registry', 'schema', 'sponsorGroupId', 'tenantId']);
+    'inheritedScopes', 'observability', 'schema', 'sponsorGroupId', 'tenantId']);
   assert.equal(h.blueprintAppId, BP_APP);
   assert.equal(h.blueprintObjectId, BP_OBJ);
   assert.equal(h.blueprintPrincipalId, BP_SP);
@@ -206,12 +203,6 @@ test('a credential with the wrong audience does not count', async () => {
   assert.ok(row(r.out, 'Pipeline trust', 'MISSING'));
 });
 
-test('the registry permission is missing until the role is assigned', async () => {
-  const r = await runIam(checkArgs('--registry'), fakeGraph(tenant({ assignments: [] })));
-  assert.equal(r.code, iam.EXIT.notReady);
-  assert.match(r.out, /Agent registry permission\s+MISSING\s+the blueprint principal needs AgentInstance\.ReadWrite\.ManagedBy/);
-});
-
 test('an assigned security group cannot sponsor agents; a dynamic group can', async () => {
   let r = await runIam(checkArgs(), fakeGraph(tenant({ group: { id: GROUP, displayName: 'Plain', groupTypes: [] } })));
   assert.equal(r.code, iam.EXIT.notReady);
@@ -279,7 +270,7 @@ test('the blueprint and tenant come from the project config when not given', asy
 
 test('the plan calls nothing and uses the documented requests', async () => {
   const r = await runIam(['--plan', '--name', 'Travel Blueprint', '--sponsor-group', GROUP, '--owner', OWNER,
-    '--repo', REPO, '--repo-id', REPO_ID, '--scopes', 'Mail.Send', '--registry', '--tenant', TENANT], null);
+    '--repo', REPO, '--repo-id', REPO_ID, '--scopes', 'Mail.Send', '--tenant', TENANT], null);
   assert.equal(r.code, iam.EXIT.ok);
   assert.match(r.out, /POST https:\/\/graph\.microsoft\.com\/v1\.0\/applications\/microsoft\.graph\.agentIdentityBlueprint\n/);
   assert.match(r.out, /"sponsors@odata\.bind"/);
@@ -291,13 +282,12 @@ test('the plan calls nothing and uses the documented requests', async () => {
   assert.match(r.out, /"@odata\.type": "microsoft\.graph\.enumeratedScopes"/);
   assert.match(r.out, new RegExp(OBSERVABILITY_APP_ID));
   assert.match(r.out, new RegExp(`login\\.microsoftonline\\.com/${TENANT}/v2\\.0/adminconsent`));
-  assert.match(r.out, /6\. Let the pipeline add agents to the agent registry/);
-  assert.match(r.out, /7\. Check the blueprint/);
-  assert.match(r.out, new RegExp(`--check .*--repo ${REPO} --repo-id ${REPO_ID} --scopes Mail\\.Send --registry --write-handoff`));
+  assert.match(r.out, /6\. Check the blueprint/);
+  assert.match(r.out, new RegExp(`--check .*--repo ${REPO} --repo-id ${REPO_ID} --scopes Mail\\.Send --write-handoff`));
+  assert.doesNotMatch(r.out, /registry|Privileged Role/i);
   assert.equal(r.out.match(/Global/g).length, 1);
   assert.match(r.out, /A Global\nAdministrator can run every step\./);
   assert.match(r.out, /Step 5 needs a Cloud Application Administrator or Application\s+Administrator/);
-  assert.match(r.out, /needs a Privileged Role Administrator/);
   assert.match(r.out, /application role on the\s+blueprint principal, once/);
 });
 
@@ -329,7 +319,7 @@ test('the federated credential body matches what Entra expects', () => {
 const handoff = (over = {}) => ({
   schema: 1, tenantId: TENANT, blueprintAppId: BP_APP, blueprintObjectId: BP_OBJ, blueprintPrincipalId: BP_SP,
   sponsorGroupId: GROUP, github: { repository: REPO, environment: 'production' }, inheritedScopes: ['Mail.Send'],
-  observability: true, registry: false, checkedUtc: '2026-10-12T00:00:00Z', ...over,
+  observability: true, checkedUtc: '2026-10-12T00:00:00Z', ...over,
 });
 
 function project(h, configs = {}) {
@@ -346,20 +336,19 @@ test('use-handoff writes the config the other skills read and prints the variabl
   assert.equal(r.code, iam.EXIT.ok, r.err);
   assert.deepEqual(p.read('a365.config.json'), { tenantId: TENANT, deploymentProjectPath: '.' });
   assert.deepEqual(p.read('a365.generated.config.json'), { agentBlueprintId: BP_APP, agentBlueprintObjectId: BP_OBJ, agentBlueprintServicePrincipalObjectId: BP_SP });
-  for (const v of [`TENANT_ID --body ${TENANT}`, `AGENT_BLUEPRINT_APP_ID --body ${BP_APP}`, `AGENT_BLUEPRINT_OBJECT_ID --body ${BP_OBJ}`, `AGENT_SPONSOR_GROUP_ID --body ${GROUP}`, 'AGENT_DISPLAY_NAME']) {
+  for (const v of [`TENANT_ID --body ${TENANT}`, `AGENT_BLUEPRINT_APP_ID --body ${BP_APP}`, `AGENT_SPONSOR_GROUP_ID --body ${GROUP}`, 'AGENT_DISPLAY_NAME']) {
     assert.ok(r.out.includes(`gh variable set ${v}`), v);
   }
-  assert.doesNotMatch(r.out, /AGENT_OWNER_IDS/);
+  assert.doesNotMatch(r.out, /AGENT_OWNER_IDS|AGENT_BLUEPRINT_OBJECT_ID/);
   assert.match(r.out, /Create the GitHub environment "production"/);
   assert.match(r.out, /run this again with --identity/);
 });
 
-test('use-handoff records the identity and asks for owners when the registry is used', async () => {
-  const p = project(handoff({ registry: true }));
+test('use-handoff records the identity the pipeline created', async () => {
+  const p = project(handoff());
   const r = await runIam(['--use-handoff', p.file, '--config-dir', p.dir, '--identity', IDENTITY], null);
   assert.equal(r.code, iam.EXIT.ok, r.err);
   assert.equal(p.read('a365.generated.config.json').agenticAppId, IDENTITY);
-  assert.match(r.out, /gh variable set AGENT_OWNER_IDS/);
   assert.doesNotMatch(r.out, /run this again with --identity/);
 });
 
@@ -411,9 +400,9 @@ test('bad arguments are rejected', async () => {
 
 const OIDC_URL = 'https://pipelines.actions.test/idtoken?api-version=2.0';
 
-function pipeline({ identities = {}, instances = [], entraError, denyRegistry = false, oidcFails = false } = {}) {
+function pipeline({ identities = {}, entraError, denyCreate = false, oidcFails = false } = {}) {
   const calls = [];
-  const state = { identities: structuredClone(identities), instances: structuredClone(instances) };
+  const state = { identities: structuredClone(identities) };
   const fetch = async (url, init = {}) => {
     const u = new URL(url);
     const method = init.method ?? 'GET';
@@ -427,25 +416,16 @@ function pipeline({ identities = {}, instances = [], entraError, denyRegistry = 
         : reply(200, { access_token: 'fake.blueprint.sig' });
     }
     const p = decodeURIComponent(u.pathname);
-    const filter = u.searchParams.get('$filter') ?? '';
     const body = init.body ? JSON.parse(init.body) : undefined;
-    calls.push({ kind: 'graph', method, path: p, body, filter });
+    calls.push({ kind: 'graph', method, path: p, body });
     assert.equal(init.headers.authorization, 'Bearer fake.blueprint.sig');
     let m = p.match(/^\/v1\.0\/servicePrincipals\/([0-9a-f-]+)\/microsoft\.graph\.agentIdentity$/);
     if (m && method === 'GET') return state.identities[m[1]] ? reply(200, state.identities[m[1]]) : graphError(404, 'Request_ResourceNotFound', 'not found');
     if (p === '/v1.0/servicePrincipals/microsoft.graph.agentIdentity' && method === 'POST') {
+      if (denyCreate) return graphError(403, 'Authorization_RequestDenied', 'Insufficient privileges to complete the operation.');
       if (!body['sponsors@odata.bind']?.length) return graphError(400, 'Request_BadRequest', 'No sponsor specified');
       const made = { id: IDENTITY, displayName: body.displayName, agentIdentityBlueprintId: body.agentIdentityBlueprintId };
       state.identities[IDENTITY] = made;
-      return reply(201, made);
-    }
-    if (p === '/beta/agentRegistry/agentInstances' && method === 'GET') {
-      return reply(200, { value: state.instances.filter(i => filter.includes(i.agentIdentityId)) });
-    }
-    if (p === '/beta/agentRegistry/agentInstances' && method === 'POST') {
-      if (denyRegistry) return graphError(403, 'Authorization_RequestDenied', 'Insufficient privileges to complete the operation.');
-      const made = { id: 'instance-1', ...body };
-      state.instances.push(made);
       return reply(201, made);
     }
     return graphError(404, 'NotFound', `unexpected ${method} ${p}`);
@@ -518,9 +498,9 @@ test('a stored identity from another blueprint, or one that is gone, stops the r
 });
 
 test('a dry run signs in and looks up, but creates nothing', async () => {
-  const env = pipelineEnv({ AGENT_BLUEPRINT_OBJECT_ID: BP_OBJ, AGENT_OWNER_IDS: OWNER });
+  const env = pipelineEnv();
   const net = pipeline();
-  const r = await runReg(['--name', 'Travel Agent', '--register', '--dry-run'], env, net);
+  const r = await runReg(['--name', 'Travel Agent', '--dry-run'], env, net);
   assert.equal(r.code, reg.EXIT.ok, r.err);
   assert.deepEqual(net.writes(), []);
   assert.match(r.out, /dry run/);
@@ -528,25 +508,9 @@ test('a dry run signs in and looks up, but creates nothing', async () => {
   assert.equal(readIf(env.GITHUB_OUTPUT), '');
 });
 
-test('--register adds the identity to the agent registry once', async () => {
-  const env = pipelineEnv({ AGENT_BLUEPRINT_OBJECT_ID: BP_OBJ, AGENT_OWNER_IDS: `${OWNER}, ${GROUP}` });
-  const net = pipeline();
-  let r = await runReg(['--name', 'Travel Agent', '--register'], env, net);
-  assert.equal(r.code, reg.EXIT.ok, r.err);
-  const post = net.writes().find(c => c.path === '/beta/agentRegistry/agentInstances');
-  assert.deepEqual(post.body, { displayName: 'Travel Agent', ownerIds: [OWNER, GROUP], managedBy: BP_APP, agentIdentityBlueprintId: BP_OBJ, agentIdentityId: IDENTITY });
-  assert.match(readIf(env.GITHUB_OUTPUT), /agent_instance_id=instance-1/);
-
-  const again = pipeline({ identities: net.state.identities, instances: net.state.instances });
-  r = await runReg(['--name', 'Travel Agent', '--register'], { ...env, AGENT_IDENTITY_ID: IDENTITY }, again);
-  assert.equal(r.code, reg.EXIT.ok, r.err);
-  assert.deepEqual(again.writes(), []);
-  assert.match(r.out, /already listed \(instance-1\)/);
-});
-
-test('a registry refusal names the missing permission', async () => {
-  const net = pipeline({ denyRegistry: true });
-  const r = await runReg(['--name', 'Travel Agent', '--register'], pipelineEnv({ AGENT_BLUEPRINT_OBJECT_ID: BP_OBJ, AGENT_OWNER_IDS: OWNER }), net);
+test('a refused create names the check to run', async () => {
+  const net = pipeline({ denyCreate: true });
+  const r = await runReg(['--name', 'Travel Agent'], pipelineEnv(), net);
   assert.equal(r.code, reg.EXIT.failed);
   assert.match(r.err, /403 Authorization_RequestDenied/);
   assert.match(r.err, /iam-provisioning\.mjs --check/);
@@ -586,11 +550,10 @@ test('a local run with an approved secret uses it instead of a GitHub token', as
 
 test('the pipeline rejects missing or malformed settings before signing in', async () => {
   for (const [argv, env, msg] of [
-    [['--register', '--name', 'A'], pipelineEnv({ AGENT_BLUEPRINT_OBJECT_ID: BP_OBJ }), /AGENT_OWNER_IDS is required/],
-    [['--register', '--name', 'A'], pipelineEnv({ AGENT_OWNER_IDS: OWNER }), /AGENT_BLUEPRINT_OBJECT_ID/],
+    [['--register', '--name', 'A'], pipelineEnv(), /Unknown option: --register/],
     [['--name', 'A'], pipelineEnv({ TENANT_ID: 'contoso' }), /TENANT_ID/],
     [['--name', 'A'], pipelineEnv({ AGENT_IDENTITY_ID: 'x' }), /AGENT_IDENTITY_ID is not a GUID/],
-    [['--name', 'A'], pipelineEnv({ AGENT_OWNER_IDS: 'me' }), /AGENT_OWNER_IDS/],
+    [['--name', 'A'], pipelineEnv({ AGENT_SPONSOR_GROUP_ID: 'sponsors' }), /AGENT_SPONSOR_GROUP_ID is not a GUID/],
     [['--name', ''], pipelineEnv(), /--name/],
     [['--name'], pipelineEnv(), /needs a value/],
     [['--bogus'], pipelineEnv(), /Unknown option/],
@@ -616,7 +579,8 @@ test('the workflow template runs the script with OIDC and passes the name throug
   assert.match(yml, /run: node \.a365-kit\/register-agent\.mjs --name "\$AGENT_DISPLAY_NAME"$/m);
   assert.doesNotMatch(yml, /run:.*\$\{\{/);
   assert.doesNotMatch(yml, /secrets\./);
-  for (const v of ['TENANT_ID', 'AGENT_BLUEPRINT_APP_ID', 'AGENT_BLUEPRINT_OBJECT_ID', 'AGENT_SPONSOR_GROUP_ID', 'AGENT_IDENTITY_ID', 'AGENT_OWNER_IDS', 'AGENT_DISPLAY_NAME']) {
+  assert.doesNotMatch(yml, /AGENT_OWNER_IDS|AGENT_BLUEPRINT_OBJECT_ID/);
+  for (const v of ['TENANT_ID', 'AGENT_BLUEPRINT_APP_ID', 'AGENT_SPONSOR_GROUP_ID', 'AGENT_IDENTITY_ID', 'AGENT_DISPLAY_NAME']) {
     assert.match(yml, new RegExp(`${v}: \\$\\{\\{ vars\\.${v} \\}\\}`), v);
   }
 });

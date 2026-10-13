@@ -6,7 +6,7 @@ description: >
   blueprint, its sponsor and owner, a GitHub federated credential and the consent, from a
   printed plan and a read-only check, and hands engineering identifiers only. Engineering's
   GitHub pipeline then signs in as the blueprint, with no secret, and creates the agent
-  identity and, optionally, its agent registry entry. Use when the user says "our IAM team
+  identity. Use when the user says "our IAM team
   creates the blueprint", "separation of duties", "least-privilege onboarding", "we cannot run
   a365 setup all", "developers must not create identities" or "register agents from a
   pipeline". Kit add-on, not part of Microsoft's skills.
@@ -44,10 +44,9 @@ hooks:
 | Trust for the pipeline: a GitHub federated credential | IAM team | Agent ID Developer | `--plan`, step 3 |
 | Inheritable permissions | IAM team | Agent ID Developer | `--plan`, step 4 |
 | Tenant-wide consent, observability included | IAM team | Cloud Application Administrator or Application Administrator | `--plan`, step 5 |
-| Agent registry permission, for agents not published to Teams | IAM team | Privileged Role Administrator | `--plan --registry` |
 | Readiness check and hand-off file | IAM team | Global Reader | `--check --write-handoff` |
 | Project configuration from the hand-off | Engineering | none in Entra | `--use-handoff` |
-| Agent identity and registry entry | Engineering's pipeline | none: it signs in as the blueprint | `register-agent.mjs` in GitHub Actions |
+| Agent identity | Engineering's pipeline | none: it signs in as the blueprint | `register-agent.mjs` in GitHub Actions |
 | Observability application role, only when needed | Engineering asks an administrator | Application Administrator | `grant-observability.mjs --grant` |
 | Observability, Work IQ and hosting code | Engineering | none in Entra | the usual skills, minus their `a365 setup` commands |
 | Messaging endpoint on the blueprint, new consent | IAM team | Agent ID Developer; consent as above | a written request from engineering |
@@ -87,7 +86,6 @@ run with an account that is not a Global Administrator has not been done yet.
      numeric id from `gh api repos/OWNER/NAME --jq .id`;
    - the Microsoft Graph delegated scopes the agents need; for Work IQ, the scopes
      `a365 develop list-available` lists for the chosen servers;
-   - whether the agent is published to Teams and Microsoft 365 Copilot. If not, add `--registry`.
 3. Print the plan and give it to the IAM team:
 
    ```bash
@@ -117,12 +115,12 @@ run with an account that is not a Global Administrator has not been done yet.
    It writes `a365.config.json` and `a365.generated.config.json`, so the other skills find the
    blueprint, and prints the repository variables to set. It refuses to overwrite a different
    value already there unless the user confirms `--force`.
-2. Run the printed `gh variable set` commands, with the agent's display name and, for the
-   registry, its owners filled in. Ask the user for those values.
+2. Run the printed `gh variable set` commands, with the agent's display name filled in. Ask the
+   user for it.
 3. Create the GitHub environment the hand-off names. The federated credential trusts only it.
 4. Copy `.a365-kit/addons/iam-provisioning/references/register-agent.yml` to
-   `.github/workflows/register-agent.yml`. Add `--register` to its last line only when the IAM
-   check passed with `--registry`.
+   `.github/workflows/register-agent.yml`. The agent enters the Agent 365 registry when
+   it is uploaded and activated in the Microsoft 365 admin center, as in the guide.
 5. Run the workflow from the Actions tab. The first run creates the identity and prints its id.
    Set `AGENT_IDENTITY_ID` to it, so later runs reuse it instead of creating another, and record
    it in the project:
@@ -144,11 +142,12 @@ run with an account that is not a Global Administrator has not been done yet.
 | `AADSTS70021`, `AADSTS700211` or `AADSTS700213` | The federated credential does not match this repository and environment. Repositories created on or after 15 July 2026 need the claims expression the plan prints with `--repo-id`. |
 | `No sponsor specified` | `AGENT_SPONSOR_GROUP_ID` is not set. |
 | `Invalid sponsor group type` | The group is an assigned security group. Use a Microsoft 365 or dynamic group. |
-| `403` from the registry | The blueprint lacks `AgentInstance.ReadWrite.ManagedBy`. Run `--plan --registry` for the grant. |
+| `403` creating the identity | The blueprint lacks `AgentIdentity.CreateAsManager`, which Entra grants it on creation. Run `--check` and ask the IAM team. |
 | `AGENT_IDENTITY_ID ... belongs to another blueprint` | The variable was copied from another project. Clear it or correct it. |
 
 ## Status
 
 The plan, the check and the hand-off are tested, and the check has run against a live tenant.
-The pipeline's create calls are tested offline only: run the workflow once with `--dry-run`
-added before the first real run.
+The pipeline has run live in GitHub Actions with `--dry-run`: it signed in through the
+federated credential and found an existing agent identity. Creating an identity is tested
+offline only, so run the workflow once with `--dry-run` added before the first real run.

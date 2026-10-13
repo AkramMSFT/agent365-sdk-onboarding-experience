@@ -22,10 +22,8 @@ jobs:
         env:
           TENANT_ID: ${{ vars.TENANT_ID }}
           AGENT_BLUEPRINT_APP_ID: ${{ vars.AGENT_BLUEPRINT_APP_ID }}
-          AGENT_BLUEPRINT_OBJECT_ID: ${{ vars.AGENT_BLUEPRINT_OBJECT_ID }}
           AGENT_SPONSOR_GROUP_ID: ${{ vars.AGENT_SPONSOR_GROUP_ID }}
           AGENT_IDENTITY_ID: ${{ vars.AGENT_IDENTITY_ID }}
-          AGENT_OWNER_IDS: ${{ vars.AGENT_OWNER_IDS }}
           AGENT_DISPLAY_NAME: ${{ vars.AGENT_DISPLAY_NAME }}
         # The name comes in through the environment, so a variable value is never run as shell code.
         run: node .a365-kit/register-agent.mjs --name "$AGENT_DISPLAY_NAME"

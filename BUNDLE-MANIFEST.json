@@ -154,13 +154,13 @@
     },
     {
       "path": "kit/.a365-kit/addons/iam-provisioning/references/register-agent.yml",
-      "bytes": 1122,
-      "sha256": "872229160afd751226c793e31fb70ca0b57fdf14310720a1d43198449a5a11c2"
+      "bytes": 992,
+      "sha256": "dce3ef3be18da89f02ee237798b585003c66cbbe1b39111e91c9e37b65358d47"
     },
     {
       "path": "kit/.a365-kit/addons/iam-provisioning/SKILL.md",
-      "bytes": 8885,
-      "sha256": "90338feffd6428b9c613e91b7c57b1381a0ac4395375d75720219404d0700e49"
+      "bytes": 8767,
+      "sha256": "e1730c0642080688f8e57a4ca8e85202854b9f9dda77e923ea2bc4abb39043e8"
     },
     {
       "path": "kit/.a365-kit/addons/test-local-channel/references/dotnet-dev-channel.md",
@@ -184,8 +184,8 @@
     },
     {
       "path": "kit/.a365-kit/copilot-instructions.md",
-      "bytes": 51249,
-      "sha256": "4e3e1262b336f100536971b27cbb840e0cc4c4c6cd6cb303b9f8212627e651d8"
+      "bytes": 51207,
+      "sha256": "d55249af345d362b8404c9c33480be44da55d5aebce2b57337ea62a44130361d"
     },
     {
       "path": "kit/.a365-kit/doctor.js",
@@ -289,8 +289,8 @@
     },
     {
       "path": "kit/.a365-kit/iam-provisioning.mjs",
-      "bytes": 29263,
-      "sha256": "22e9903d5e863ca896ab676488d06dc9a0e31d170b2834e775e25e225c6a49c4"
+      "bytes": 27403,
+      "sha256": "906893ee322539c4c20a13a323fbff5e6cdcd4e852ad5cfcdea7acf545fb8a8b"
     },
     {
       "path": "kit/.a365-kit/kit-version.js",
@@ -300,7 +300,7 @@
     {
       "path": "kit/.a365-kit/KIT-VERSION.json",
       "bytes": 748,
-      "sha256": "160f23f0f3cea364ba66beff99267b125504ea61e444f38d76159b135785f9f2"
+      "sha256": "1182c73f6ef0c94fd17f49f8e7d38f858ec0afde371701749d807c1f36ff8d72"
     },
     {
       "path": "kit/.a365-kit/lib/graph.mjs",
@@ -324,13 +324,13 @@
     },
     {
       "path": "kit/.a365-kit/NOTICE.md",
-      "bytes": 38441,
-      "sha256": "d5bb78342af79c7dcda4a1dec5c66856f5057e275f0ce979606aaac4bebd0f93"
+      "bytes": 38560,
+      "sha256": "142d3b6824d4ceeb52aedd38ef02ac1a2b429571335ac4193bd9cc90bdb788b8"
     },
     {
       "path": "kit/.a365-kit/register-agent.mjs",
-      "bytes": 9942,
-      "sha256": "78b805f31c9c2d0725f707841b87409844ddb83a92ffc095f41d43cb8c30e91a"
+      "bytes": 8032,
+      "sha256": "d4a603d6e83b8333f325bf2a763e570aee500657ee7491ff8acf9c068fe66624"
     },
     {
       "path": "kit/.a365-kit/run-a365.mjs",
@@ -674,13 +674,13 @@
     },
     {
       "path": "kit/.agents/skills/iam-provisioning/references/register-agent.yml",
-      "bytes": 1122,
-      "sha256": "872229160afd751226c793e31fb70ca0b57fdf14310720a1d43198449a5a11c2"
+      "bytes": 992,
+      "sha256": "dce3ef3be18da89f02ee237798b585003c66cbbe1b39111e91c9e37b65358d47"
     },
     {
       "path": "kit/.agents/skills/iam-provisioning/SKILL.md",
-      "bytes": 8885,
-      "sha256": "90338feffd6428b9c613e91b7c57b1381a0ac4395375d75720219404d0700e49"
+      "bytes": 8767,
+      "sha256": "e1730c0642080688f8e57a4ca8e85202854b9f9dda77e923ea2bc4abb39043e8"
     },
     {
       "path": "kit/.agents/skills/instrument-observability/references/dotnet-observability.md",
@@ -964,13 +964,13 @@
     },
     {
       "path": "kit/.claude/skills/iam-provisioning/references/register-agent.yml",
-      "bytes": 1122,
-      "sha256": "872229160afd751226c793e31fb70ca0b57fdf14310720a1d43198449a5a11c2"
+      "bytes": 992,
+      "sha256": "dce3ef3be18da89f02ee237798b585003c66cbbe1b39111e91c9e37b65358d47"
     },
     {
       "path": "kit/.claude/skills/iam-provisioning/SKILL.md",
-      "bytes": 8885,
-      "sha256": "90338feffd6428b9c613e91b7c57b1381a0ac4395375d75720219404d0700e49"
+      "bytes": 8767,
+      "sha256": "e1730c0642080688f8e57a4ca8e85202854b9f9dda77e923ea2bc4abb39043e8"
     },
     {
       "path": "kit/.claude/skills/instrument-observability/references/dotnet-observability.md",
@@ -1639,8 +1639,8 @@
     },
     {
       "path": "docs/IAM-PROVISIONING.md",
-      "bytes": 10635,
-      "sha256": "f21eed59defb858faeac19845e3246234ff3de0d585a33911ef787d6c3f042d8"
+      "bytes": 10703,
+      "sha256": "20c1d7d8d3f150c30a4a014dfd3220f40df00d8a660351032eff0be6ce8d3d8b"
     },
     {
       "path": "docs/images/README.md",
@@ -1664,8 +1664,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 33070,
-      "sha256": "4e0c668181745098ca847f76d986fe6c78639f17882e93b95bc8508d9ae0c567"
+      "bytes": 33207,
+      "sha256": "4809a47decace3b6a401c0a3fb9f5b5908201f43a89d652cf64da6529be38b1d"
     },
     {
       "path": "GUIDE.md",
@@ -1674,8 +1674,8 @@
     },
     {
       "path": "NOTICE.md",
-      "bytes": 38441,
-      "sha256": "d5bb78342af79c7dcda4a1dec5c66856f5057e275f0ce979606aaac4bebd0f93"
+      "bytes": 38560,
+      "sha256": "142d3b6824d4ceeb52aedd38ef02ac1a2b429571335ac4193bd9cc90bdb788b8"
     },
     {
       "path": "CONTRIBUTING.md",
