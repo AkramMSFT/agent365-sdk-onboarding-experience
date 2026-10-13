@@ -76,8 +76,9 @@ governance choice, not a requirement. `.a365-kit/shared/observability-access-pac
 The grant writes to the tenant, so an administrator signs in and confirms it, as with blueprint
 and Agent ID creation. Tell the user, verbatim, filling in the principals:
 
-> An administrator runs this in a terminal in this folder. It needs Global Administrator for the
-> delegated consent; Application Administrator is enough for the application role alone.
+> An administrator runs this in a terminal in this folder. The delegated consent needs a Cloud
+> Application Administrator, Application Administrator or Global Administrator; the application
+> role needs an Application Administrator or Global Administrator.
 >
 > ```
 > az login --tenant <tenantId from a365.config.json>

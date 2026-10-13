@@ -1,0 +1,31 @@
+# Copy to .github/workflows/register-agent.yml in the agent's repository.
+name: Register the agent identity
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    # Must match the environment in the IAM team's federated credential.
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Create or reuse the agent identity
+        env:
+          TENANT_ID: ${{ vars.TENANT_ID }}
+          AGENT_BLUEPRINT_APP_ID: ${{ vars.AGENT_BLUEPRINT_APP_ID }}
+          AGENT_BLUEPRINT_OBJECT_ID: ${{ vars.AGENT_BLUEPRINT_OBJECT_ID }}
+          AGENT_SPONSOR_GROUP_ID: ${{ vars.AGENT_SPONSOR_GROUP_ID }}
+          AGENT_IDENTITY_ID: ${{ vars.AGENT_IDENTITY_ID }}
+          AGENT_OWNER_IDS: ${{ vars.AGENT_OWNER_IDS }}
+          AGENT_DISPLAY_NAME: ${{ vars.AGENT_DISPLAY_NAME }}
+        # The name comes in through the environment, so a variable value is never run as shell code.
+        run: node .a365-kit/register-agent.mjs --name "$AGENT_DISPLAY_NAME"

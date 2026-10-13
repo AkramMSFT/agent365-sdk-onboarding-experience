@@ -10,6 +10,8 @@ Read `.a365-kit/shared/local-runtime-lessons.md` before onboarding, provisioning
 
 > **maven-prod observability consent:** Running setup through `node .a365-kit/run-a365.mjs setup ...` with the same approved arguments catches this hand-off. If the CLI says the blueprint needs `maven-prod [Agent365.Observability.OtelWrite]` consent, follow the `grant-observability-access` add-on: `node .a365-kit/grant-observability.mjs --check` shows what is missing, then an administrator runs it with `--grant` and confirms. An access package is an optional alternative, in `.a365-kit/shared/observability-access-package.md`. A CLI exit 0 is not completed consent: re-run `--check` until every line reads granted.
 
+> **Blueprint owned by an IAM team:** If the organisation's IAM team must create the blueprint and its permissions, do not run `a365 setup all`, `a365 setup blueprint` or `a365 setup permissions`. Follow the `iam-provisioning` add-on instead: `node .a365-kit/iam-provisioning.mjs --plan` prints the requests for that team, and `--use-handoff` points this project at the blueprint they create.
+
 ## Quick reference
 
 | Skill | When to invoke | Delegates to |
@@ -471,6 +473,12 @@ Makes an already-registered, blueprint-based (non-AI-Teammate) Agent 365 agent r
 **Full instructions:** [.a365-kit/addons/grant-observability-access/SKILL.md](../.a365-kit/addons/grant-observability-access/SKILL.md)
 
 Checks and grants the Agent 365 observability permission (Agent365.Observability.OtelWrite on the Observability API, which some tenants show as "maven-prod") for an onboarded agent: the delegated consent on the blueprint and the application role on the agent identity, and on the blueprint when the agent's exporter signs in with the blueprint's own credentials (Java, Go, Rust, or any client-credentials exporter). Read-only check first; the grant needs an administrator signed in to az, who confirms it. Use when setup says "An administrator must grant the blueprint consent for maven-prod [Agent365.Observability.OtelWrite]", when span export returns 401 or 403, or when the user says "grant observability access", "fix the maven permission" or "the agent's telemetry is not authorised". Kit add-on, not part of Microsoft's skills.
+
+## Add-on: iam-provisioning
+
+**Full instructions:** [.a365-kit/addons/iam-provisioning/SKILL.md](../.a365-kit/addons/iam-provisioning/SKILL.md)
+
+Onboards an agent when the customer's IAM team must own the agent blueprint, so that one developer never runs `a365 setup all` with identity rights. The IAM team creates the blueprint, its sponsor and owner, a GitHub federated credential and the consent, from a printed plan and a read-only check, and hands engineering identifiers only. Engineering's GitHub pipeline then signs in as the blueprint, with no secret, and creates the agent identity and, optionally, its agent registry entry. Use when the user says "our IAM team creates the blueprint", "separation of duties", "least-privilege onboarding", "we cannot run a365 setup all", "developers must not create identities" or "register agents from a pipeline". Kit add-on, not part of Microsoft's skills.
 
 ## Add-on: test-local-channel
 

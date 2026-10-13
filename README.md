@@ -17,6 +17,7 @@ The whole flow is four steps: download the kit into your agent project, run the 
   - [Keeping the kit up to date](#keeping-the-kit-up-to-date)
   - [Start from a sample instead](#start-from-a-sample-instead)
   - [Onboarding several agents at once](#onboarding-several-agents-at-once)
+  - [When an IAM team owns the blueprint](#when-an-iam-team-owns-the-blueprint)
 - **Using the kit**
   - [What you can ask for](#what-you-can-ask-for)
   - [What is included](#what-is-included)
@@ -91,7 +92,7 @@ npm install -g @anthropic-ai/claude-code
 
 Three things that are easy to miss, all covered in the guide:
 
-- **A one-time tenant step.** An administrator runs `a365 setup requirements` once; every developer in the tenant inherits it.
+- **Some steps need an administrator.** [Roles you need](#roles-you-need) names the least role for each; a Global Administrator can do them all.
 - **A model provider key.** The kit onboards your agent; it does not give it a model. Your project still needs its own `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or Azure OpenAI settings, or the agent registers successfully and then fails on its first message.
 - **On Windows, use a normal terminal.** Per-user tools are invisible to an elevated shell.
 
@@ -117,6 +118,26 @@ Onboarding creates real objects in a real tenant. Having these ready avoids stop
 | External MCP servers | Approved server URLs or commands and their own credentials. These sit outside the Entra model. |
 
 Everything else is generated during onboarding. Do not invent blueprint ids, secrets, or object ids, and keep model keys and client secrets out of Git.
+
+### Roles you need
+
+**A Global Administrator can do every step alone**, and setup then grants consent in the same run. Running the kit itself needs no role. To split the work, these are the least roles each step needs:
+
+| Step | Minimum role |
+|---|---|
+| Install the kit, start your CLI, check the tenant | None |
+| Register: blueprint, agent identity and the default OBO grants | Agent ID Developer |
+| Register: tenant-wide consent for the blueprint's permissions | Cloud Application Administrator or Application Administrator, who opens the links setup prints |
+| Register: S2S grants, only with `--authmode s2s` | Application Administrator |
+| Work IQ and Teams permissions: `a365 setup permissions mcp` and `bot` | Global Administrator |
+| Upload and activate in the Microsoft 365 admin center | AI Administrator |
+| Purview DLP | Cloud Application Administrator, and a Purview role such as Compliance Administrator for the policy |
+
+Microsoft's Agent 365 pages name a Global Administrator for consent, because that is the only role the `a365` CLI checks for before granting it itself. Microsoft Entra documents the narrower consent roles above. The kit's end-to-end runs used a Global Administrator, so if a narrower role is refused, ask one. The [guide](GUIDE.md#roles-who-can-do-each-step) gives the role for every step.
+
+**An IAM team owns the blueprint**, with the `iam-provisioning` add-on: the developer needs no Entra role, only admin access to the GitHub repository. The IAM team needs Agent ID Developer, and a Cloud Application Administrator or Application Administrator grants consent once per blueprint. A Global Administrator can do the IAM team's part alone. See [`docs/IAM-PROVISIONING.md`](docs/IAM-PROVISIONING.md).
+
+Sources: Microsoft's [CLI setup reference](https://learn.microsoft.com/en-us/microsoft-agent-365/developer/reference/cli/setup), [Create an agent identity blueprint](https://learn.microsoft.com/en-us/entra/agent-id/create-blueprint), [Grant tenant-wide admin consent](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent) and [agent administrator roles](https://learn.microsoft.com/en-us/microsoft-365/admin/manage/agent-roles-perms).
 
 ## Quick start
 
@@ -164,7 +185,7 @@ copilot
 
 or `claude`. Cursor, Codex, Gemini CLI and the other CLIs in [Supported CLIs](#supported-clis) read the skills when you open this folder in them.
 
-Check that it found the skills: type `/skills` in Copilot CLI, or ask Claude Code *What Agent 365 skills do you have?* You should see fifteen. If you see none, the kit was extracted somewhere other than your project root.
+Check that it found the skills: type `/skills` in Copilot CLI, or ask Claude Code *What Agent 365 skills do you have?* You should see sixteen. If you see none, the kit was extracted somewhere other than your project root.
 
 **4. Ask for the onboarding.**
 
@@ -225,6 +246,10 @@ The tool copies the kit and one example into a **new** directory, checks every f
 
 Optional. With [herdr](https://herdr.dev), an open-source terminal multiplexer for coding agents, `tools/bulk-onboard.mjs` starts one onboarding session per agent side by side, and herdr shows which sessions are waiting for you. Each onboarding stays interactive, just as it is for a single agent. See [`docs/BULK-ONBOARDING.md`](docs/BULK-ONBOARDING.md).
 
+## When an IAM team owns the blueprint
+
+Optional. `a365 setup all` assumes one person may create the blueprint, consent to its permissions and build the agent. Where identity work belongs to an IAM team, say *Onboard this agent with separation of duties.* instead. The IAM team creates the blueprint from a printed list of Microsoft Graph requests and checks it read-only, and engineering receives a file of identifiers. A GitHub workflow then signs in as the blueprint, with no secret, and creates the agent identity. See [`docs/IAM-PROVISIONING.md`](docs/IAM-PROVISIONING.md).
+
 ## What you can ask for
 
 Each stage has a phrase. You do not need to know skill names.
@@ -242,6 +267,7 @@ Each stage has a phrase. You do not need to know skill names.
 | *Let me test this agent locally.* | A loopback-only dev channel, so you can chat with the agent with no tenant, tunnel or Teams |
 | *Update the Agent 365 kit.* | Updates the kit in place, leaving your agent untouched |
 | *Grant observability access to this agent.* | Checks and grants the observability permission setup asks an administrator for (`maven-prod`) |
+| *Onboard this agent with separation of duties.* | The IAM team creates the blueprint; a GitHub pipeline creates the agent identity with no secret |
 
 ### Example
 
@@ -273,7 +299,7 @@ From there it previews `a365 setup all` with `--dry-run`, shows exactly what wil
 
 **Microsoft's eight skills**, unchanged except for the modifications recorded in [`NOTICE.md`](NOTICE.md): `a365-setup`, `make-a365-agent`, `make-ai-teammate`, `instrument-observability`, `add-workiq-tools`, `a365-code-validator`, `test-local`, and `purview-dlp-integration`, which upstream added in September 2026.
 
-**Seven add-ons written for this kit**, discovered the same way and clearly separated in `NOTICE.md`:
+**Eight add-ons written for this kit**, discovered the same way and clearly separated in `NOTICE.md`:
 
 | Add-on | Fills this gap |
 |---|---|
@@ -283,6 +309,7 @@ From there it previews `a365 setup all` with `--dry-run`, shows exactly what wil
 | `add-java-agent` | Java has no Agent 365 SDK. Adds the HTTP host, inbound token validation, and a direct OTLP exporter. |
 | `a365-kit` | Kit maintenance from inside your CLI: prerequisites, versions, in-place update, update source. |
 | `grant-observability-access` | `a365 setup all` grants the observability permission only when a Global Administrator runs it. Checks what is missing without changing anything, then grants it once an administrator signs in and confirms, including the blueprint role that Java, Go and Rust exporters need. |
+| `iam-provisioning` | `a365 setup all` needs one person who can create identities and consent to permissions. Prints the IAM team's Graph requests, checks the blueprint read-only, and hands engineering identifiers only. A GitHub workflow template then creates the agent identity through a federated credential. |
 | `test-local-channel` | Microsoft's `test-local` targets AI Teammates only, so a blueprint agent had no local test path: its host rejects every unauthenticated request. Adds a loopback-only dev channel on its own port, off unless `A365_DEV_CHANNEL=true`. |
 
 An agent gets tools three ways and the kit covers all three: Work IQ MCP servers (Microsoft-hosted, Entra-gated), local function tools, and external MCP servers (the wider ecosystem, ungoverned by Agent 365). Only the first appears in the Agent 365 registry, and the add-ons for the other two say so. When one MCP server fails, the others keep working: for the SDKs that would otherwise fail the whole turn, the kit checks each server before the run.
@@ -358,7 +385,7 @@ Built against upstream `agent365-skills` v1.0.2 and verified on Windows 11.
 
 | Area | What was checked |
 |---|---|
-| Discovery | Claude Code and GitHub Copilot CLI both list all fifteen skills from the extracted folder with no install step. Copilot loads referenced files by relative path, which shows the path rewrites work outside Claude Code. |
+| Discovery | GitHub Copilot CLI 1.0.89 lists all sixteen skills from the extracted folder with no install step. Claude Code listed all fifteen before `iam-provisioning` was added, which uses the same folder layout. Copilot loads referenced files by relative path, which shows the path rewrites work outside Claude Code. |
 | Onboarding | A Python agent taken end to end through Copilot CLI on a live tenant: blueprint, agent identity, eleven delegated permission grants, observability, Work IQ tools, messaging endpoint, published package, and the agent answering in Teams. |
 | Node.js and .NET | Both taken through Copilot CLI on the same tenant. The Node run showed the exporter switch and the per-turn token refresh landing in generated code. The .NET run exercised the validator's exporter and per-turn registration checks on a hosted agent. |
 | Java | The `add-java-agent` output compiles on JDK 21 and runs: the health check returns 200, and anonymous or forged requests return 401. Its OTLP encoder matches the Python SDK's output field by field. |
@@ -368,6 +395,7 @@ Built against upstream `agent365-skills` v1.0.2 and verified on Windows 11.
 | Launchers | CI runs each launcher's Copilot wiring, update-source and in-place update under Windows PowerShell 5.1, PowerShell 7 and bash, and fails if any of them writes a byte-order mark. |
 | Validators | The kit's own validators run against every example and a set of fixtures on every build. |
 | Observability grant | `grant-observability.mjs` passes offline tests against a simulated Microsoft Graph, and a real grant followed by a check has run against a live tenant. |
+| Separated duties | `iam-provisioning.mjs` and `register-agent.mjs` pass offline tests against a simulated Microsoft Graph and GitHub, and the read-only blueprint check has run against a live tenant. In a Copilot CLI dry run, the phrase selected the add-on, which gave each team its commands and declined `a365 setup all`. The pipeline has not yet created an identity in a live tenant. |
 | Workspace tool | `prepare-workspace.mjs` copies an example from a clone, verifies every hash, and refuses an existing destination. |
 | Bulk onboarding | `bulk-onboard.mjs` passes offline tests against a stand-in for herdr, and on Windows 11 with herdr 0.9.1 it started two Copilot CLI sessions in parallel that each received their request and listed the kit's skills. A full onboarding through it has not been run yet. |
 | Path guard | Blocks writes into the kit and outside the project, and allows writes to agent source. |
@@ -423,7 +451,7 @@ node --test build/test-*.mjs
 | `GUIDE.md` | the end-to-end walkthrough |
 | `NOTICE.md` | attribution and every modification made to upstream |
 | `CONTRIBUTING.md` | where each kind of change belongs, and how to add a fix-up |
-| `docs/` | deeper references: per-CLI setup, lifecycle, bulk onboarding |
+| `docs/` | deeper references: per-CLI setup, lifecycle, bulk onboarding, separated duties |
 
 `kit/`, the manifest and the checksums are generated. Changes to Microsoft's skills go in `build/upstream-fixups.json`; changes to the kit's own content go in `payload/`.
 

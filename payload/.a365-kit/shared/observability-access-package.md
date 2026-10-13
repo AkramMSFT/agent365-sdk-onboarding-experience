@@ -30,8 +30,9 @@ az login --tenant <tenant id>
 node .a365-kit/grant-observability.mjs --grant --principals identity,blueprint
 ```
 
-The delegated consent needs Global Administrator; the application role needs Application
-Administrator or Global Administrator. Without the role, the tool prints an admin-consent link
+The delegated consent needs a Cloud Application Administrator, Application Administrator or
+Global Administrator; the application role needs an Application Administrator or Global
+Administrator. Without the role, the tool prints an admin-consent link
 and PowerShell to hand to someone who has it. Re-run `--check` afterwards and restart the agent.
 
 ## Or deliver it with an access package

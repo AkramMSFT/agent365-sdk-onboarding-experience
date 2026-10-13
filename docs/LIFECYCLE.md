@@ -50,13 +50,13 @@ The kit's launcher checks all of this and prints the install command for anythin
 
 ### A2. Tenant, once
 
-The `a365` CLI needs a custom Entra app registration in the tenant. This is once per tenant, not per developer; after any admin runs it, everyone inherits the ready state:
+Check the tenant. This needs no role:
 
 ```bash
 a365 setup requirements
 ```
 
-Needs Application Administrator (lightest sufficient), Cloud Application Administrator, or Global Administrator. If you are a developer without admin rights, skip it; if onboarding later says `403` or "tenant not ready", send that one line to your admin.
+The CLI signs in through Microsoft's managed client app, or a tenant-owned app named *Agent 365 CLI*. Only if the tenant has neither does it need an administrator: an Application Administrator or Cloud Application Administrator sets one up, or a Global Administrator creates it from the prompt.
 
 Sign in:
 
@@ -89,7 +89,7 @@ The first real question the skill asks. It decides identity, hosting and what th
 | **Custom Engine Agent** (blueprint-only + `--m365`) | Same as above | Yes | Yes, as a bot and a Copilot custom engine agent | Your existing agent should be chattable in Teams and Copilot, keeping its own identity model |
 | **AI Teammate** | Its own M365 identity with a UPN and mailbox, minted when the admin creates the instance | Yes | Yes, as a first-class teammate | The agent should act as a member of the organisation, receive email, be @mentioned |
 
-Auth mode, asked for the non-AI-Teammate kinds: **prefer OBO**. It uses principal-scoped delegated grants and needs no admin consent. S2S needs a Global Administrator or a PowerShell fallback, and that single choice is the biggest factor in how long Phase B takes.
+Auth mode, asked for the non-AI-Teammate kinds: **prefer OBO**. It uses principal-scoped delegated grants and needs no admin consent. S2S needs an Application Administrator or Global Administrator, or else the PowerShell fallback setup prints, and that single choice is the biggest factor in how long Phase B takes.
 
 ### B2. Run the onboarding
 

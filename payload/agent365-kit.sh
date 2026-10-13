@@ -526,6 +526,9 @@ if [ -d "$KIT_ROOT/.a365-kit/addons" ]; then
       grant-observability-access)
         cmd_ '"Grant observability access to this agent."'
         note_ '        the maven-prod OtelWrite permission; an administrator confirms the grant' ;;
+      iam-provisioning)
+        cmd_ '"Onboard this agent with separation of duties."'
+        note_ '        the IAM team owns the blueprint; a GitHub pipeline creates the identity' ;;
       *)
         cmd_ "\"$addon_name\""
         note_ "        see .a365-kit/addons/$addon_name/SKILL.md" ;;

@@ -41,6 +41,8 @@ hooks:
 
 > **maven-prod observability consent:** Running setup through `node .a365-kit/run-a365.mjs setup ...` with the same approved arguments catches this hand-off. If the CLI says the blueprint needs `maven-prod [Agent365.Observability.OtelWrite]` consent, follow the `grant-observability-access` add-on: `node .a365-kit/grant-observability.mjs --check` shows what is missing, then an administrator runs it with `--grant` and confirms. An access package is an optional alternative, in `.a365-kit/shared/observability-access-package.md`. A CLI exit 0 is not completed consent: re-run `--check` until every line reads granted.
 
+> **Blueprint owned by an IAM team:** If the organisation's IAM team must create the blueprint and its permissions, do not run `a365 setup all`, `a365 setup blueprint` or `a365 setup permissions`. Follow the `iam-provisioning` add-on instead: `node .a365-kit/iam-provisioning.mjs --plan` prints the requests for that team, and `--use-handoff` points this project at the blueprint they create.
+
 > **Kit runtime corrections:** Before commands or code edits, read `.a365-kit/shared/local-runtime-lessons.md`. Its verified identity, authentication, transport and verification corrections supersede conflicting older snippets below. Preserve the existing framework and explicit user choices.
 
 > **Trigger phrases** — any of these will activate this skill automatically:

@@ -23,12 +23,16 @@ The phrases work verbatim in every supported CLI. Type them exactly; the skills 
    ./agent365-kit.sh           # macOS / Linux
    ```
 3. Sign in: `az login --allow-no-subscriptions`.
-4. **Once per tenant, by an admin:** `a365 setup requirements` (Application Administrator or above). Developers skip this; if a later step says `403` or "tenant not ready", send that line to your admin.
-5. Start your CLI in the project folder. Confirm it sees the skills. In Copilot, run `copilot skill list`; in Claude Code, ask *What Agent 365 skills do you have?* Expect fifteen: eight Microsoft skills and seven kit add-ons.
+4. Check the tenant: `a365 setup requirements`. It needs no role. If it reports no CLI client app in the tenant, an Application Administrator sets one up.
+5. Start your CLI in the project folder. Confirm it sees the skills. In Copilot, run `copilot skill list`; in Claude Code, ask *What Agent 365 skills do you have?* Expect sixteen: eight Microsoft skills and eight kit add-ons.
 
 ---
 
+A Global Administrator can do every stage alone. Each stage below names the least roles it needs when the work is split; the [guide](../GUIDE.md#roles-who-can-do-each-step) has them all in one table.
+
 ## Stage 1: Register
+
+**Minimum role:** Agent ID Developer. A Cloud Application Administrator or Application Administrator then opens the consent links setup prints, and S2S grants need an Application Administrator. As a Global Administrator, setup does it all in one run.
 
 **Say:** *Onboard this agent to Agent 365.*
 
@@ -68,6 +72,8 @@ Which phrase depends on the kind you chose in Stage 1.
 
 ### Blueprint-based agent (you chose Register / Observability / WorkIQ)
 
+**Minimum role:** Agent ID Developer for the endpoint, a Global Administrator for `a365 setup permissions bot`, and an AI Administrator to upload and activate.
+
 **Say:** *Make this agent chattable in Teams.*
 
 The `add-messaging-endpoint` add-on adds the `/api/messages` host for your language, proves it (health 200, anonymous POST 401), asks whether to start a dev tunnel or use a URL you host, and registers the endpoint on the blueprint, all from the CLI's shell. It then stops at the **second "leave your CLI" moment**, in the same folder:
@@ -90,6 +96,8 @@ Edit `manifest/manifest.json` first if you want a better `name.short` (30 chars 
 
 ### AI Teammate (you chose capability 4)
 
+**Minimum role:** AI Administrator to upload, activate and create the instance.
+
 **Say:** *Make this agent an AI Teammate.*
 
 `make-ai-teammate` adds the hosting layer, the notification handlers and the deploy pipeline itself, asking for a run target (local or prod) and hosting. Two "leave your CLI" moments follow, both in your own terminal:
@@ -106,6 +114,8 @@ Then an admin uploads `manifest.zip` at **Microsoft 365 admin center → Agents 
 ---
 
 ## Stage 3: Govern with Purview DLP
+
+**Minimum role:** Cloud Application Administrator for the Graph scope, Privileged Role Administrator for an S2S agent's app role, and a Purview role with DLP Compliance Management, such as Compliance Administrator, for the policy.
 
 **Say:** *Add Purview DLP to my agent.*
 
@@ -141,11 +151,11 @@ Every skill is idempotent. Saying a phrase again on a half-done project finishes
 
 ## The "leave your CLI" moments, all in one place
 
-| When | Command | Why the CLI can't |
-|---|---|---|
-| Stage 1, registration | `a365 setup all …` (copy from the prompt) | Signs in through the Windows broker, which needs a real window |
-| Stage 2, blueprint path | `a365 setup permissions bot` | Same broker, for the OAuth2 grant, plus a `y/N` prompt |
-| Stage 2, both paths | `a365 publish` (`--aiteammate true` on the blueprint path) | Block-buffers its output under chat tools and looks hung |
-| Stage 2 and 3 | Teams Developer Portal, admin center, Purview | Portal-only; no API exists |
+| When | Command | Minimum role | Why the CLI can't |
+|---|---|---|---|
+| Stage 1, registration | `a365 setup all …` (copy from the prompt) | Agent ID Developer | Signs in through the Windows broker, which needs a real window |
+| Stage 2, blueprint path | `a365 setup permissions bot` | Global Administrator | Same broker, for the OAuth2 grant, plus a `y/N` prompt |
+| Stage 2, both paths | `a365 publish` (`--aiteammate true` on the blueprint path) | None | Block-buffers its output under chat tools and looks hung |
+| Stage 2 and 3 | Teams Developer Portal, admin center, Purview | As in each stage | Portal-only; no API exists |
 
 Everything else, including endpoint registration, the tunnel, the Purview grants and the kit's own updates, runs from inside your CLI.

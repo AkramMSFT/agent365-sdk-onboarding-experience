@@ -2,19 +2,18 @@
 // Checks and grants the Agent 365 observability permission (Agent365.Observability.OtelWrite)
 // for an onboarded agent: the delegated consent on the blueprint, and the application role on
 // the agent identity and, when its exporter signs in as the blueprint, on the blueprint.
-import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline/promises';
-import { fileURLToPath } from 'node:url';
+import {
+  GUID, UsageError, GraphError, readJson, azTenant, azToken, tokenClaims, graphClient, q, launchedDirectly,
+} from './lib/graph.mjs';
 
+export { UsageError, GraphError, azTenant, azToken, tokenClaims };
 export const OBSERVABILITY_APP_ID = '9b975845-388f-4429-889e-eab1ef63949c';
 export const OBSERVABILITY_URI = `api://${OBSERVABILITY_APP_ID}`;
 export const ROLE = 'Agent365.Observability.OtelWrite';
-const GRAPH = 'https://graph.microsoft.com';
 const CONSENT_REDIRECT = 'https://entra.microsoft.com/TokenAuthorize';
-const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const EXIT = { ok: 0, usage: 2, missing: 3, grantFailed: 4 };
 
@@ -67,16 +66,6 @@ export function parseArgs(argv) {
   return o;
 }
 
-export class UsageError extends Error {}
-export class GraphError extends Error {
-  constructor(status, code, message) { super(message); this.status = status; this.code = code; }
-}
-
-function readJson(file) {
-  if (!fs.existsSync(file)) return null;
-  return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
-}
-
 export function resolveIds(o, read = readJson) {
   const dir = path.resolve(o.configDir);
   const cfg = read(path.join(dir, 'a365.config.json')) ?? {};
@@ -122,53 +111,6 @@ export function powershellCommands(ids, principals) {
   }
   return lines;
 }
-
-// Every argument is a constant or a validated GUID, so the Windows shell form (needed to run
-// az.cmd) receives nothing it could interpret.
-function az(args) {
-  const r = process.platform === 'win32'
-    ? spawnSync(`az ${args.join(' ')}`, { encoding: 'utf8', shell: true, timeout: 60_000 })
-    : spawnSync('az', args, { encoding: 'utf8', timeout: 60_000 });
-  return { ok: r.status === 0, out: (r.stdout ?? '').trim() };
-}
-
-export function azTenant() {
-  const r = az(['account', 'show', '--query', 'tenantId', '-o', 'tsv']);
-  if (!r.ok || !GUID.test(r.out)) throw new UsageError('No tenant id in a365.config.json and az is not signed in. Pass --tenant, or run: az login');
-  return r.out;
-}
-
-export function azToken(tenant) {
-  if (!GUID.test(tenant ?? '')) throw new UsageError(`tenant is not a GUID: ${tenant}`);
-  const r = az(['account', 'get-access-token', '--resource-type', 'ms-graph', '--tenant', tenant, '--query', 'accessToken', '-o', 'tsv']);
-  if (!r.ok || !r.out) {
-    throw new UsageError(`Could not get a Microsoft Graph token from az. Sign in as an administrator first:\n  az login --tenant ${tenant}`);
-  }
-  return r.out;
-}
-
-export function tokenClaims(token) {
-  try {
-    return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
-  } catch { return {}; }
-}
-
-function graphClient(token, fetchImpl) {
-  const call = async (method, url, body) => {
-    const res = await fetchImpl(GRAPH + url, {
-      method,
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const text = await res.text();
-    const json = text ? (() => { try { return JSON.parse(text); } catch { return {}; } })() : {};
-    if (!res.ok) throw new GraphError(res.status, json?.error?.code ?? '', json?.error?.message ?? `HTTP ${res.status}`);
-    return json;
-  };
-  return { get: u => call('GET', u), post: (u, b) => call('POST', u, b), patch: (u, b) => call('PATCH', u, b) };
-}
-
-const q = s => encodeURIComponent(s);
 
 const PRINCIPALS = [['identity', 'agent identity', 'identitySp'], ['blueprint', 'blueprint', 'blueprintSp']];
 const principalsFor = (o, ids) => PRINCIPALS.filter(([k]) => o.principals.includes(k)).map(([, label, idKey]) => ({ label, id: ids[idKey] }));
@@ -261,7 +203,7 @@ export async function main(argv, deps = {}) {
       // resolveIds guarantees an identity id, and a blueprint appId whenever its object id is unknown.
       const principals = principalsFor(o, ids).map(p => (GUID.test(p.id ?? '') ? p : { label: p.label, appId: ids.blueprintAppId }));
       if (o.delegated && GUID.test(ids.blueprintAppId ?? '')) {
-        log('Delegated consent: a Global Administrator opens this link, signs in and accepts:');
+        log('Delegated consent: a Cloud Application Administrator, Application Administrator or Global Administrator opens this link, signs in and accepts:');
         log('  ' + consentUrl(ids.tenant, ids.blueprintAppId));
       } else if (o.delegated) {
         log('Delegated consent: the blueprint appId is unknown, so no consent link can be built. Pass --blueprint-app-id.');
@@ -343,7 +285,7 @@ export async function main(argv, deps = {}) {
     for (const f of failures) err(`Could not grant ${f.what}: ${f.error.message}`);
     if (failures.some(f => f.error instanceof GraphError && [401, 403].includes(f.error.status))) {
       err('The signed-in account lacks the role for this. Hand these to an administrator instead:');
-      if (state.delegated && !state.delegated.granted) err('  Global Administrator, open and accept: ' + consentUrl(ids.tenant, ids.blueprintAppId));
+      if (state.delegated && !state.delegated.granted) err('  Cloud Application Administrator, Application Administrator or Global Administrator, open and accept: ' + consentUrl(ids.tenant, ids.blueprintAppId));
       const rolePrincipals = failures.filter(f => f.principal).map(f => f.principal);
       if (rolePrincipals.length) {
         err('  Application Administrator or Global Administrator, in PowerShell:');
@@ -358,12 +300,7 @@ export async function main(argv, deps = {}) {
   }
 }
 
-// Real paths on both sides, so a symlinked or junctioned launch path still counts as direct.
-function launchedDirectly() {
-  try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; }
-}
-
-if (launchedDirectly()) {
+if (launchedDirectly(import.meta.url)) {
   const interactive = process.stdin.isTTY === true;
   const prompt = async question => {
     const rl = createInterface({ input: process.stdin, output: process.stdout });

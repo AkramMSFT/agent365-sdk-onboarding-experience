@@ -10,6 +10,8 @@ Every step is labelled by **who** performs it:
 - **[you]** one command in your own terminal
 - **[admin]** a tenant admin, in a portal
 
+A Global Administrator can do every step alone. To split the work, each step names the least role it needs; [Roles](#roles-who-can-do-each-step) lists them in one table.
+
 ```mermaid
 flowchart TD
     A["Your agent's source"] --> B["1-2 Place the kit<br/>launch your CLI"]
@@ -110,13 +112,13 @@ Cursor, Codex and Gemini CLI also work. Install them from their own docs; the ki
 
 **Windows:** use a normal terminal, never an elevated one, because the per-user tools (the AI CLI, `a365`, `az`) are invisible to an Administrator shell.
 
-**Your tenant, once [admin]:** the `a365` CLI needs a one-time app registration. Any admin runs this and every developer inherits it:
+**Check the tenant [you]:** this checks the prerequisites and needs no role:
 
 ```bash
 a365 setup requirements
 ```
 
-Requires Application Administrator (lightest), Cloud Application Administrator, or Global Administrator.
+The CLI signs in through Microsoft's managed client app, or a tenant-owned app named *Agent 365 CLI*. If the tenant has neither, the check says so: an Application Administrator or Cloud Application Administrator then sets one up, or a Global Administrator creates it by entering `C` at the prompt.
 
 **Sign in [you]:**
 
@@ -137,7 +139,37 @@ devtunnel user login
 
 ---
 
+## Roles: who can do each step
+
+**A Global Administrator can do every step alone.** Setup then grants consent in the same run, with no hand-off. To split the work, these are the least roles each step needs:
+
+| Step | Minimum role |
+|---|---|
+| Before you start: `a365 setup requirements` | None. Only a tenant with neither Microsoft's managed client app nor its own *Agent 365 CLI* app needs an Application Administrator to set one up. |
+| 1 and 2: Put the kit in place, start your CLI | None |
+| 3: Blueprint, agent identity and the default OBO grants | Agent ID Developer |
+| 3: Tenant-wide consent for the blueprint's permissions | Cloud Application Administrator or Application Administrator |
+| 3: S2S grants, only with `--authmode s2s` | Application Administrator |
+| 3: Azure hosting, only if setup creates it | Azure Contributor |
+| 4: Observability permission, if setup reports it missing | Cloud Application Administrator or Application Administrator; Application Administrator for its application role |
+| 5: Work IQ permissions, `a365 setup permissions mcp` | Global Administrator |
+| 6: Messaging endpoint on the blueprint | Agent ID Developer |
+| 6: `a365 setup permissions bot` | Global Administrator |
+| 7 and 8: Choose the path, build the package | None |
+| 9: Upload, activate, create the instance | AI Administrator |
+| 10: Purview DLP | Cloud Application Administrator for the Graph scope, Privileged Role Administrator for an S2S agent's app role, and a Purview role with DLP Compliance Management for the policy |
+
+Agent ID Developer covers the blueprints a person creates. For a blueprint someone else created, use Agent ID Administrator.
+
+Where a step names a role narrower than Global Administrator for consent, Microsoft Entra documents it: a Cloud Application Administrator or Application Administrator can grant delegated permissions to a blueprint, and a Privileged Role Administrator can grant Microsoft Graph application permissions. Microsoft's Agent 365 pages name a Global Administrator for those steps, because that is the only role the `a365` CLI checks for before it grants consent itself; with any other role it prints the links to hand on. The kit's end-to-end runs used a Global Administrator, so if a narrower role is refused, ask one.
+
+Sources: Microsoft's [CLI setup reference](https://learn.microsoft.com/en-us/microsoft-agent-365/developer/reference/cli/setup), [Create an agent identity blueprint](https://learn.microsoft.com/en-us/entra/agent-id/create-blueprint), [Grant tenant-wide admin consent](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent) and [agent administrator roles](https://learn.microsoft.com/en-us/microsoft-365/admin/manage/agent-roles-perms).
+
+---
+
 ## Step 1: Put the kit in your agent project
+
+**Minimum role:** none.
 
 > Starting from one of the repository's samples instead of your own agent? Use the workspace tool described in the README's *Start from a sample instead*; it places the kit for you. Then continue from Step 2 in that directory.
 
@@ -199,6 +231,8 @@ Committing these folders to your repo is the recommended end state: the skills t
 
 ## Step 2: Check prerequisites and start your CLI
 
+**Minimum role:** none.
+
 **First, run the launcher.** It changes nothing: it verifies prerequisites, prints the
 install command for anything missing, detects which CLIs you have, and lists every phrase
 you can use.
@@ -231,7 +265,7 @@ Cursor, Codex, Gemini CLI, Amp, Cline, OpenCode, Warp and Antigravity all read
 `copilot skill list` in a separate terminal; in Claude Code just ask *What Agent 365 skills
 do you have?*
 
-You should see fifteen: eight Microsoft skills plus seven kit add-ons. If you see none, the
+You should see sixteen: eight Microsoft skills plus eight kit add-ons. If you see none, the
 kit was extracted somewhere other than this folder; check that `.agents` and `.claude` sit
 beside your agent's source, not inside a subfolder.
 
@@ -239,7 +273,11 @@ beside your agent's source, not inside a subfolder.
 
 ## Step 3: Register the agent in Agent 365  [CLI] + [you]
 
+**Minimum role:** Agent ID Developer creates the blueprint and the agent identity, and the default OBO grants need no role. Tenant-wide consent for the blueprint's permissions then needs a Cloud Application Administrator or Application Administrator to open the links setup prints, and S2S grants need an Application Administrator. Run this step as a Global Administrator and setup does all of it in one run.
+
 This is the step that puts the agent in the Agent 365 registry and gives it an Entra identity (its **Agent ID**).
+
+> **If an IAM team must create the blueprint**, skip `a365 setup all` and follow [`docs/IAM-PROVISIONING.md`](docs/IAM-PROVISIONING.md) instead. The IAM team creates and consents the blueprint, and a GitHub pipeline creates the agent identity. Steps 4 onward still apply, except that changes to the blueprint go to the IAM team.
 
 **Launch your CLI from the project folder** and give it the trigger phrase. Pick your CLI:
 
@@ -300,6 +338,8 @@ Python + WorkIQ: if the import fails on `microsoft_agents_a365.runtime`, add `mi
 
 ## Step 4: Add observability  [CLI]
 
+**Minimum role:** none for the code. If setup reports the observability permission missing, its consent needs a Cloud Application Administrator, Application Administrator or Global Administrator, and an application role for it needs an Application Administrator.
+
 Make the agent emit telemetry for every message, model call and tool call to the Agent 365 portal and Microsoft Defender. In your CLI, say:
 
 > **Add observability to this agent.**
@@ -325,6 +365,8 @@ The `a365-code-validator` skill checks exporter activation, identity binding, to
 
 ## Step 5: Tools  [CLI]
 
+**Minimum role:** none to add the tools. Work IQ's permissions are granted with `a365 setup permissions mcp`, which Microsoft documents for a Global Administrator.
+
 An agent gets tools three ways. Add any combination:
 
 | Say | Adds | Governed by Agent 365? |
@@ -336,6 +378,8 @@ An agent gets tools three ways. Add any combination:
 The last two are outside the Entra model, so pair them with DLP (Step 9). WorkIQ tokens are per-audience; the skill wires that. If you add several servers, tool names are namespaced automatically so they don't collide.
 
 ## Step 5a: Optional: chat with it locally, with no tunnel  [CLI]
+
+**Minimum role:** none.
 
 This is not a prerequisite for Step 6; the two are alternatives. Skip it if Step 6 is going to work
 for you, and use it when it will not: a network that blocks dev tunnels, an agent not
@@ -395,6 +439,8 @@ that skill does not cover.
 
 ## Step 6: Make it reachable in Teams and Copilot  [CLI] + [you]
 
+**Minimum role:** Agent ID Developer registers the endpoint on a blueprint they created. `a365 setup permissions bot` needs a Global Administrator.
+
 Only if you want users to chat with it. In your CLI:
 
 > **Make this agent chattable in Teams.**
@@ -444,6 +490,8 @@ From here on you are running three terminals: the tunnel, the host, and the one 
 
 ## Step 7: Choose the path: OBO agent or AI Teammate
 
+**Minimum role:** none.
+
 This decides what happens in Steps 8–9. It was set by your capability choice in Step 3.
 
 | | Blueprint / OBO agent | AI Teammate |
@@ -456,6 +504,8 @@ This decides what happens in Steps 8–9. It was set by your capability choice i
 Both paths require the package upload (Step 8) to appear in Teams and Copilot. The difference is only the publish flag and when the identity is created.
 
 ## Step 8: Publish the manifest package  [you]
+
+**Minimum role:** none; it builds the package on your machine.
 
 The manifest is the Teams app definition: the JSON that makes the agent an installable app and (via `copilotAgents.customEngineAgents`) a Microsoft 365 Copilot custom engine agent. **The CLI owns it; do not hand-edit.** Run in your own terminal (it block-buffers under a CLI):
 
@@ -472,13 +522,15 @@ This writes `manifest/manifest.json` and `manifest/manifest.zip`. Edit `name.sho
 
 ## Step 9: Upload, activate, create the instance  [admin]
 
+**Minimum role:** AI Administrator, or a Global Administrator.
+
 Portal only; there is no CLI upload API. The roles that can manage agents in the admin center are **AI Administrator** and **Global Administrator**; older guidance naming Teams Administrator alone is out of date.
 
 1. In **Microsoft 365 admin center > Agents > All agents > Upload custom agent**, upload `manifest/manifest.zip`.
 2. **Activate**: scope the audience (start with yourself) and grant the requested permissions.
 3. **Create instance**. For an AI Teammate this mints the agentic user.
 
-User-driven alternative if you lack the Teams Admin role: sideload the same zip via **Teams > Apps > Manage your apps > Upload a custom app**, then **Request Instance**; an admin approves at `admin.cloud.microsoft/#/agents/all/requested`.
+User-driven alternative if no administrator uploads it: sideload the same zip via **Teams > Apps > Manage your apps > Upload a custom app**, then **Request Instance**; an admin approves at `admin.cloud.microsoft/#/agents/all/requested`.
 
 Provisioning is asynchronous and takes a few minutes, occasionally longer. If **Request Instance** is disabled, Agent 365 Frontier is not enabled on the tenant.
 
@@ -487,6 +539,8 @@ Provisioning is asynchronous and takes a few minutes, occasionally longer. If **
 <!-- ![Create instance](images/08-create-instance.png) -->
 
 ## Step 10: Govern with Purview DLP  [CLI] + [admin]
+
+**Minimum role:** Cloud Application Administrator or Application Administrator for the Graph scope; Privileged Role Administrator for an S2S agent's app role; a Purview role with DLP Compliance Management, such as Compliance Administrator, for the policy.
 
 > **Add Purview DLP to my agent.**
 
@@ -518,12 +572,12 @@ Allow up to 24 hours for the first evaluation.
 
 Everything else is done by the CLI or a portal. These four need your own terminal:
 
-| When | Command | Why |
-|---|---|---|
-| Step 3 | `a365 setup all …` | Windows broker sign-in |
-| Step 6 | `a365 setup permissions bot` | broker + a consent prompt (blueprint path) |
-| Step 8 | `a365 publish [--aiteammate true]` | buffers under a CLI shell |
-| Steps 6, 9, 10 | Dev Portal, admin center, Purview | portal-only, no API |
+| When | Command | Minimum role | Why |
+|---|---|---|---|
+| Step 3 | `a365 setup all …` | Agent ID Developer | Windows broker sign-in |
+| Step 6 | `a365 setup permissions bot` | Global Administrator | broker + a consent prompt (blueprint path) |
+| Step 8 | `a365 publish [--aiteammate true]` | None | buffers under a CLI shell |
+| Steps 6, 9, 10 | Dev Portal, admin center, Purview | As in each step | portal-only, no API |
 
 ## Troubleshooting
 

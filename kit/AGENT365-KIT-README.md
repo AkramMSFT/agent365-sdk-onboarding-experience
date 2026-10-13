@@ -143,7 +143,7 @@ Confirm the kit landed, then start:
 
 ```bash
 cd your-agent-project
-copilot skill list     # fifteen skills in this build
+copilot skill list     # sixteen skills in this build
 copilot                # then type the trigger phrase
 ```
 

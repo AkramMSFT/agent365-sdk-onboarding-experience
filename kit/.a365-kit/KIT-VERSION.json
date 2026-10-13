@@ -1,9 +1,9 @@
 {
-  "kitVersion": "0.2.12",
+  "kitVersion": "0.2.13",
   "upstreamRepo": "microsoft/agent365-skills",
   "upstreamVersion": "1.0.2",
   "upstreamCommit": "07a0304",
-  "builtUtc": "2026-10-01T05:09:58Z",
+  "builtUtc": "2026-10-13T07:53:41Z",
   "updateSource": "https://github.com/AkramMSFT/agent365-sdk-onboarding-experience/releases/latest/download/agent365-onboarding-kit-latest.zip",
   "skills": [
     "a365-code-validator",
@@ -22,6 +22,7 @@
     "add-mcp-server",
     "add-messaging-endpoint",
     "grant-observability-access",
+    "iam-provisioning",
     "test-local-channel"
   ]
 }

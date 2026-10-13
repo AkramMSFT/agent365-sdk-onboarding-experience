@@ -633,6 +633,7 @@ $AddonPhrases = @{
   'add-java-agent'         = @('"Onboard this Java agent."', 'hosting and telemetry for Java, which has no Microsoft SDK')
   'a365-kit'               = @('"Update the Agent 365 kit."', 'replaces only the kit files, never your agent')
   'grant-observability-access' = @('"Grant observability access to this agent."', 'the maven-prod OtelWrite permission; an administrator confirms the grant')
+  'iam-provisioning'       = @('"Onboard this agent with separation of duties."', 'the IAM team owns the blueprint; a GitHub pipeline creates the identity')
 }
 if ($AddonNames.Count -gt 0) {
     Write-Host '  Add-ons in this kit' -ForegroundColor White
