@@ -105,17 +105,37 @@ public final class TokenProvider {
         this.clientSecret = clientSecret;
     }
 
-    /** @param scope e.g. "https://api.botframework.com/.default" */
+    /** The blueprint's own token. @param scope e.g. "https://api.botframework.com/.default" */
     public String getToken(String scope) throws Exception {
-        Entry cached = cache.get(scope);
+        return acquire(scope, "grant_type=client_credentials"
+                + "&client_id=" + enc(clientId)
+                + "&client_secret=" + enc(clientSecret)
+                + "&scope=" + enc(scope));
+    }
+
+    /**
+     * An app-only token issued to the agent identity, which the S2S telemetry route requires.
+     * The blueprint credential first gets an FMI assertion for the identity; the identity then
+     * exchanges it with client credentials.
+     */
+    public String getAgentToken(String agentId, String scope) throws Exception {
+        String assertion = acquire("fmi:" + agentId, "grant_type=client_credentials"
+                + "&client_id=" + enc(clientId)
+                + "&client_secret=" + enc(clientSecret)
+                + "&scope=" + enc("api://AzureADTokenExchange/.default")
+                + "&fmi_path=" + enc(agentId));
+        return acquire(agentId + " " + scope, "grant_type=client_credentials"
+                + "&client_id=" + enc(agentId)
+                + "&client_assertion_type=" + enc("urn:ietf:params:oauth:client-assertion-type:jwt-bearer")
+                + "&client_assertion=" + enc(assertion)
+                + "&scope=" + enc(scope));
+    }
+
+    private String acquire(String cacheKey, String form) throws Exception {
+        Entry cached = cache.get(cacheKey);
         if (cached != null && Instant.now().isBefore(cached.expiresAt())) {
             return cached.token();
         }
-        String form = "grant_type=client_credentials"
-                + "&client_id=" + enc(clientId)
-                + "&client_secret=" + enc(clientSecret)
-                + "&scope=" + enc(scope);
-
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create("https://login.microsoftonline.com/" + tenantId + "/oauth2/v2.0/token"))
                 .header("content-type", "application/x-www-form-urlencoded")
@@ -125,6 +145,7 @@ public final class TokenProvider {
 
         HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() / 100 != 2) {
+            // The body names the Entra error; it never contains the secret or a token.
             throw new IllegalStateException("Token request failed: HTTP " + response.statusCode()
                     + " " + response.body());
         }
@@ -136,7 +157,7 @@ public final class TokenProvider {
         }
 
         // Refresh five minutes early so a token never expires mid-flight.
-        cache.put(scope, new Entry(token, Instant.now().plusSeconds(Math.max(0, expiresIn - 300))));
+        cache.put(cacheKey, new Entry(token, Instant.now().plusSeconds(Math.max(0, expiresIn - 300))));
         return token;
     }
 
@@ -490,9 +511,9 @@ public final class AgentHost implements AutoCloseable {
 }
 ```
 
-The `TokenProvider` uses client credentials, so `main` selects the **S2S**
-`/observabilityService` exporter route. A delegated exporter needs an actual OBO token
-provider, not just changing that boolean. Closing `HttpServer` alone does not terminate
+The exporter uses the **S2S** `/observabilityService` route with `getAgentToken`, an app-only
+token issued to the agent identity, as Agent 365 requires in every auth mode. The route rejects
+delegated tokens and the blueprint's own token. Closing `HttpServer` alone does not terminate
 the custom executor; the shutdown hook closes both.
 
 API evidence: [Bot Connector authentication](https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication)

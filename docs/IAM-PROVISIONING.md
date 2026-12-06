@@ -24,7 +24,7 @@ The kit's tools use only documented Microsoft Graph endpoints.
 
 A Global Administrator can do every IAM step alone; the roles above let the work be split. Agent ID Developer covers the blueprints a person creates; Agent ID Administrator covers every blueprint. Engineering never holds a role that can create blueprints or consent to permissions. The pipeline can do only what the blueprint was granted, and only from the named repository and environment.
 
-Consent is the step that usually needs an administrator, and here it happens once per blueprint: every agent identity the pipeline creates afterwards inherits the consented permissions with no further approval. Exporters that sign in as the blueprint itself, such as the kit's Java, Go and Rust examples, also need the observability application role on the blueprint, once.
+Consent is the step that usually needs an administrator, and here it happens once per blueprint: every agent identity the pipeline creates afterwards inherits the consented permissions with no further approval. Telemetry needs no permission: each agent exports over the S2S route with an app-only token issued to its own identity.
 
 Microsoft's Agent 365 pages name a Global Administrator for consent, because the `a365` CLI grants consent itself only when it detects that role. Microsoft Entra's Agent ID documentation names a Cloud Application Administrator or Application Administrator for Microsoft Graph delegated permissions on a blueprint, and the plan's consent link is authorised by Entra. A live run with an account that is not a Global Administrator has not been done yet.
 
