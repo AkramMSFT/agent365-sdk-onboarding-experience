@@ -300,7 +300,7 @@
     {
       "path": "kit/.a365-kit/KIT-VERSION.json",
       "bytes": 747,
-      "sha256": "44c29d2b07bbf4194d3f632071025f54427574942c9409e9de07de913577b642"
+      "sha256": "6c55c7cfe1fa1f09d054df72e87478ff106b4158496663f499cfb83b7d3c6d30"
     },
     {
       "path": "kit/.a365-kit/lib/graph.mjs",
@@ -1664,8 +1664,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 33533,
-      "sha256": "4e2ae5b4972124586d2bd8221cbc8314280789717b3231d8d2f092aeb5466cce"
+      "bytes": 33697,
+      "sha256": "c8c3199d9ebac6fed4fd1f41f68d0b3c5c5d99f277966c920c78e81d773f0010"
     },
     {
       "path": "GUIDE.md",

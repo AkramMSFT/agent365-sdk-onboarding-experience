@@ -381,7 +381,7 @@ Problems with what the skills *do* belong upstream at [microsoft/agent365-skills
 
 ## Verification
 
-Built against upstream `agent365-skills` v1.1.0 and verified on Windows 11. The live tenant runs below were made with v1.0.2, before Microsoft moved telemetry to the S2S route; telemetry over the S2S route has not yet been exported live through the kit.
+Built against upstream `agent365-skills` v1.1.0 and verified on Windows 11. Most live tenant runs below were made with v1.0.2, before Microsoft moved telemetry to the S2S route.
 
 | Area | What was checked |
 |---|---|
@@ -389,6 +389,7 @@ Built against upstream `agent365-skills` v1.1.0 and verified on Windows 11. The 
 | Onboarding | A Python agent taken end to end through Copilot CLI on a live tenant: blueprint, agent identity, eleven delegated permission grants, observability, Work IQ tools, messaging endpoint, published package, and the agent answering in Teams. |
 | Node.js and .NET | Both taken through Copilot CLI on the same tenant. The Node run showed the exporter switch and the per-turn token refresh landing in generated code. The .NET run exercised the validator's exporter and per-turn registration checks on a hosted agent. |
 | Java | The `add-java-agent` output compiles on JDK 21 and runs: the health check returns 200, and anonymous or forged requests return 401. Its OTLP encoder matches the Python SDK's output field by field. |
+| S2S telemetry | The `python-teammate` example, on SDK 2.0, obtained an app-only token for a live agent identity through its hosting connection and exported a span over the S2S route: HTTP 200, accepted by every sink, no rejected spans. |
 | Shared helpers | The MCP server check and the turn-reply helpers were run against the real Python, Node.js and .NET SDKs, and CI runs the shipped code on every build. |
 | Examples | CI builds all seven offline and runs their tests on every push, Go and Rust included. |
 | Reproducible build | CI rebuilds the kit from the upstream commit it records, and fails if the committed kit, manifest or checksums differ by a single byte, or if the tag and version fields disagree. |
