@@ -265,6 +265,7 @@ Each stage has a phrase. You do not need to know skill names.
 | *Add Purview DLP to my agent.* | Purview blocks sensitive prompts before the model and can audit replies (Microsoft's `purview-dlp-integration`) |
 | *Onboard this Java agent.* | Hosting layer and telemetry for Java, which has no Microsoft SDK |
 | *Let me test this agent locally.* | A loopback-only dev channel, so you can chat with the agent with no tenant, tunnel or Teams |
+| *Show the Agent 365 status of this agent.* | A read-only table of the blueprint, identity, registration and telemetry route, with the next step for anything missing |
 | *Update the Agent 365 kit.* | Updates the kit in place, leaving your agent untouched |
 | *Grant observability access to this agent.* | Fallback when telemetry is still refused with 403 after the agent is registered: checks and grants the observability role on the blueprint |
 | *Onboard this agent with separation of duties.* | The IAM team creates the blueprint; a GitHub pipeline creates the agent identity with no secret |

@@ -148,6 +148,7 @@ test('by default only the blueprint application role is checked, never the deleg
   assert.match(r.out, /Application role on the blueprint\s+MISSING/);
   assert.doesNotMatch(r.out, /Delegated consent|agent identity\s+MISSING/);
   assert.match(r.out, /--grant --principals blueprint$/m);
+  assert.match(r.out, /S2S route needs none of this/);
   assert.equal(g.writes.length, 0);
 });
 

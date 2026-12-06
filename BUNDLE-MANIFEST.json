@@ -69,23 +69,23 @@
   "files": [
     {
       "path": "kit/.a365-kit/addons/a365-kit/SKILL.md",
-      "bytes": 6649,
-      "sha256": "e6fc24a6f61e987900e792fc4e502f57d2c1fac258c050ed2fba23e98938688e"
+      "bytes": 7438,
+      "sha256": "06ad6587e37b08f13d6f55e3594c17a6a19b39c4b60932b202d3c12fcd5d6a7c"
     },
     {
       "path": "kit/.a365-kit/addons/add-java-agent/references/java-endpoint.md",
-      "bytes": 20988,
-      "sha256": "48459ccf990cc283542a8b4ea73a5193af1578774f6eccde50f1cf9d194ff752"
+      "bytes": 22216,
+      "sha256": "9e5fd01751d8abe90a6933b3b55ce28270ac42ee7ee6362b614a64cbea7e7d64"
     },
     {
       "path": "kit/.a365-kit/addons/add-java-agent/references/java-observability.md",
-      "bytes": 9349,
-      "sha256": "c4fd6a50432afa6951303589408d251459a8c54e1176d2ea27f3c7e96a0655d7"
+      "bytes": 9484,
+      "sha256": "e84542268cd377b059ca5b073e812c4ae2378c3a12052916b7da5913349cf4fc"
     },
     {
       "path": "kit/.a365-kit/addons/add-java-agent/SKILL.md",
-      "bytes": 7878,
-      "sha256": "06e4439103dbdec973de232150c542dfae5d85858cf09e85e3fae9f3da064967"
+      "bytes": 7835,
+      "sha256": "cb4fc1eeaf06c4669a41e77ce827ae0ad1359c89fd184c4b0950b41608968ce5"
     },
     {
       "path": "kit/.a365-kit/addons/add-lab-tools/references/dotnet-lab-tools.md",
@@ -149,8 +149,8 @@
     },
     {
       "path": "kit/.a365-kit/addons/grant-observability-access/SKILL.md",
-      "bytes": 5602,
-      "sha256": "098742a12d1bfd5d2c88af388322065fd7fc7797a21ec66af1cef8819713290e"
+      "bytes": 5682,
+      "sha256": "fc51fdf74298f867d98a40b9b90b2acd1a4a6fd9ed7099e3756d01c422cd2c12"
     },
     {
       "path": "kit/.a365-kit/addons/iam-provisioning/references/register-agent.yml",
@@ -184,8 +184,8 @@
     },
     {
       "path": "kit/.a365-kit/copilot-instructions.md",
-      "bytes": 53434,
-      "sha256": "342f7b563638193bcbda65da4440ad3c8a30d60e37a614bc06d144a0a7c8614e"
+      "bytes": 53535,
+      "sha256": "c1df3ee67bd3b958ce45030723bcd0e28c5710376de172fa675f3f7749e85bfb"
     },
     {
       "path": "kit/.a365-kit/doctor.js",
@@ -194,8 +194,8 @@
     },
     {
       "path": "kit/.a365-kit/grant-observability.mjs",
-      "bytes": 16795,
-      "sha256": "a0e54a0df37fabb85ed12aa3c6bb6b056d9cecdae0ad6ab662f1c8a21eb5a490"
+      "bytes": 17000,
+      "sha256": "d4aed1f60a5511d6b52c917a087b953f655285840b2d6e6e54496a09820b96ff"
     },
     {
       "path": "kit/.a365-kit/hooks/lib/console-observability.js",
@@ -300,7 +300,7 @@
     {
       "path": "kit/.a365-kit/KIT-VERSION.json",
       "bytes": 747,
-      "sha256": "29c0e0cf001f6cb589a858624549856a24874c48503c8c043f4f217eb472885a"
+      "sha256": "89d830eec55614bfc7bb7d86226b5200ab1c25e8f413f820009ecd69dfc91114"
     },
     {
       "path": "kit/.a365-kit/lib/graph.mjs",
@@ -324,8 +324,8 @@
     },
     {
       "path": "kit/.a365-kit/NOTICE.md",
-      "bytes": 40303,
-      "sha256": "a3e02183ce893aa37cfaa96a14f353e60896bb6f3a4f9bc1c1aba46de713fc36"
+      "bytes": 40496,
+      "sha256": "9488777827afc74fa3d3957184006fd1b32548700a6af5534e4e2e8ed82780f6"
     },
     {
       "path": "kit/.a365-kit/register-agent.mjs",
@@ -349,8 +349,8 @@
     },
     {
       "path": "kit/.a365-kit/shared/local-runtime-lessons.md",
-      "bytes": 11921,
-      "sha256": "f3a82f53b2d0ca9fc7617c275b928817c05bb2c39b11b26406baa2e7dfbb0fab"
+      "bytes": 12074,
+      "sha256": "d3302aea14f2ac3fa2298b7ddcf7f2b3bacb4d9fc18e3ded80980056a0438c75"
     },
     {
       "path": "kit/.a365-kit/shared/mcp-server-health.md",
@@ -548,6 +548,11 @@
       "sha256": "ec529ffd7d7b360e3579b21b42d36ccc53e64a3f00ffe908a3b44a3f3607b6ef"
     },
     {
+      "path": "kit/.a365-kit/status.mjs",
+      "bytes": 11332,
+      "sha256": "2048e1b454fd84fe540360381f5054a14630a33cc5816db1b9d80a1ca9da14dc"
+    },
+    {
       "path": "kit/.agents/skills/a365-code-validator/references/a365-code-validator.js",
       "bytes": 38006,
       "sha256": "bfc7959e2ce29d9c0dcfe260493705da27cfb60d3c183398a7e5a1794ac55073"
@@ -564,8 +569,8 @@
     },
     {
       "path": "kit/.agents/skills/a365-kit/SKILL.md",
-      "bytes": 6649,
-      "sha256": "e6fc24a6f61e987900e792fc4e502f57d2c1fac258c050ed2fba23e98938688e"
+      "bytes": 7438,
+      "sha256": "06ad6587e37b08f13d6f55e3594c17a6a19b39c4b60932b202d3c12fcd5d6a7c"
     },
     {
       "path": "kit/.agents/skills/a365-setup/SKILL.md",
@@ -574,18 +579,18 @@
     },
     {
       "path": "kit/.agents/skills/add-java-agent/references/java-endpoint.md",
-      "bytes": 20988,
-      "sha256": "48459ccf990cc283542a8b4ea73a5193af1578774f6eccde50f1cf9d194ff752"
+      "bytes": 22216,
+      "sha256": "9e5fd01751d8abe90a6933b3b55ce28270ac42ee7ee6362b614a64cbea7e7d64"
     },
     {
       "path": "kit/.agents/skills/add-java-agent/references/java-observability.md",
-      "bytes": 9349,
-      "sha256": "c4fd6a50432afa6951303589408d251459a8c54e1176d2ea27f3c7e96a0655d7"
+      "bytes": 9484,
+      "sha256": "e84542268cd377b059ca5b073e812c4ae2378c3a12052916b7da5913349cf4fc"
     },
     {
       "path": "kit/.agents/skills/add-java-agent/SKILL.md",
-      "bytes": 7878,
-      "sha256": "06e4439103dbdec973de232150c542dfae5d85858cf09e85e3fae9f3da064967"
+      "bytes": 7835,
+      "sha256": "cb4fc1eeaf06c4669a41e77ce827ae0ad1359c89fd184c4b0950b41608968ce5"
     },
     {
       "path": "kit/.agents/skills/add-lab-tools/references/dotnet-lab-tools.md",
@@ -669,8 +674,8 @@
     },
     {
       "path": "kit/.agents/skills/grant-observability-access/SKILL.md",
-      "bytes": 5602,
-      "sha256": "098742a12d1bfd5d2c88af388322065fd7fc7797a21ec66af1cef8819713290e"
+      "bytes": 5682,
+      "sha256": "fc51fdf74298f867d98a40b9b90b2acd1a4a6fd9ed7099e3756d01c422cd2c12"
     },
     {
       "path": "kit/.agents/skills/iam-provisioning/references/register-agent.yml",
@@ -854,8 +859,8 @@
     },
     {
       "path": "kit/.claude/skills/a365-kit/SKILL.md",
-      "bytes": 6649,
-      "sha256": "e6fc24a6f61e987900e792fc4e502f57d2c1fac258c050ed2fba23e98938688e"
+      "bytes": 7438,
+      "sha256": "06ad6587e37b08f13d6f55e3594c17a6a19b39c4b60932b202d3c12fcd5d6a7c"
     },
     {
       "path": "kit/.claude/skills/a365-setup/SKILL.md",
@@ -864,18 +869,18 @@
     },
     {
       "path": "kit/.claude/skills/add-java-agent/references/java-endpoint.md",
-      "bytes": 20988,
-      "sha256": "48459ccf990cc283542a8b4ea73a5193af1578774f6eccde50f1cf9d194ff752"
+      "bytes": 22216,
+      "sha256": "9e5fd01751d8abe90a6933b3b55ce28270ac42ee7ee6362b614a64cbea7e7d64"
     },
     {
       "path": "kit/.claude/skills/add-java-agent/references/java-observability.md",
-      "bytes": 9349,
-      "sha256": "c4fd6a50432afa6951303589408d251459a8c54e1176d2ea27f3c7e96a0655d7"
+      "bytes": 9484,
+      "sha256": "e84542268cd377b059ca5b073e812c4ae2378c3a12052916b7da5913349cf4fc"
     },
     {
       "path": "kit/.claude/skills/add-java-agent/SKILL.md",
-      "bytes": 7878,
-      "sha256": "06e4439103dbdec973de232150c542dfae5d85858cf09e85e3fae9f3da064967"
+      "bytes": 7835,
+      "sha256": "cb4fc1eeaf06c4669a41e77ce827ae0ad1359c89fd184c4b0950b41608968ce5"
     },
     {
       "path": "kit/.claude/skills/add-lab-tools/references/dotnet-lab-tools.md",
@@ -959,8 +964,8 @@
     },
     {
       "path": "kit/.claude/skills/grant-observability-access/SKILL.md",
-      "bytes": 5602,
-      "sha256": "098742a12d1bfd5d2c88af388322065fd7fc7797a21ec66af1cef8819713290e"
+      "bytes": 5682,
+      "sha256": "fc51fdf74298f867d98a40b9b90b2acd1a4a6fd9ed7099e3756d01c422cd2c12"
     },
     {
       "path": "kit/.claude/skills/iam-provisioning/references/register-agent.yml",
@@ -1134,13 +1139,13 @@
     },
     {
       "path": "kit/agent365-kit.ps1",
-      "bytes": 35268,
-      "sha256": "c38b565d32f0ebb8a560ef47012a7de25c0b378c5989f9ce3e08d31ab5beaea2"
+      "bytes": 35413,
+      "sha256": "e7bdc9a41778229271f086fa273ac60a316d0541972acd3109cc3c2ea2bdddc6"
     },
     {
       "path": "kit/agent365-kit.sh",
-      "bytes": 26674,
-      "sha256": "9f97934e187b3e22d89ea9bb524440f3497362d1dfbce50dfa27875124d771bd"
+      "bytes": 26809,
+      "sha256": "f6bca36b0737cc5953af947d8aadc41794576ec703028ba8bdf452751804b4b7"
     },
     {
       "path": "examples/dotnet-agent365-lab/.env.example",
@@ -1419,8 +1424,8 @@
     },
     {
       "path": "examples/go-tool-agent/README.md",
-      "bytes": 2388,
-      "sha256": "c56d8818d13016c0c23d65d333d7fd8828847c0f40a061a57597a7b7a9afa39c"
+      "bytes": 2459,
+      "sha256": "b3f9716c0ca7bac8f7a156181f1b8c880eefe42aa9d372988c38baa55c108935"
     },
     {
       "path": "examples/java-tool-agent/.env.example",
@@ -1439,8 +1444,8 @@
     },
     {
       "path": "examples/java-tool-agent/README.md",
-      "bytes": 2294,
-      "sha256": "2b1bed2f0232edd3d30bb4f0217b548835414f0aedfdcf465df94e5ea9192877"
+      "bytes": 2365,
+      "sha256": "f90c5304c970e23fa1274a74f5743ecf6eaeec49146f0307c4d96650bd637556"
     },
     {
       "path": "examples/java-tool-agent/src/main/java/example/Agent.java",
@@ -1604,8 +1609,8 @@
     },
     {
       "path": "examples/rust-tool-agent/README.md",
-      "bytes": 2293,
-      "sha256": "a98457ac7bfb0196344f3dfc8dda314b57de293fda38a20f9c1883e41561f3d7"
+      "bytes": 2364,
+      "sha256": "a94998b804b785bad9a3a228cad78e54fe7f0f3c0082dd6caa7a90a57816268c"
     },
     {
       "path": "examples/rust-tool-agent/src/lib.rs",
@@ -1639,8 +1644,8 @@
     },
     {
       "path": "docs/IAM-PROVISIONING.md",
-      "bytes": 11486,
-      "sha256": "e635e613813f80f13963c882dbb77cd0b269e977181abb8c8a8cda6e997e6006"
+      "bytes": 11443,
+      "sha256": "bce44e6031a1c45494a2eb94bcec668fdd3b4cdf79a4b33fc89963c0f8c3e63e"
     },
     {
       "path": "docs/images/README.md",
@@ -1664,8 +1669,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 34218,
-      "sha256": "3787f1a390641bb2ff1af5fe34476692daf9e778c47aed13669879601bbf604b"
+      "bytes": 34559,
+      "sha256": "00111e91c65c1e691b158437266cad521898bcd5dff511ecbcb72f35305e0f07"
     },
     {
       "path": "GUIDE.md",
@@ -1674,8 +1679,8 @@
     },
     {
       "path": "NOTICE.md",
-      "bytes": 40303,
-      "sha256": "a3e02183ce893aa37cfaa96a14f353e60896bb6f3a4f9bc1c1aba46de713fc36"
+      "bytes": 40496,
+      "sha256": "9488777827afc74fa3d3957184006fd1b32548700a6af5534e4e2e8ed82780f6"
     },
     {
       "path": "CONTRIBUTING.md",

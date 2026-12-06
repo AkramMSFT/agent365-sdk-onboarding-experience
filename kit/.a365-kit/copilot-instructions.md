@@ -442,7 +442,7 @@ These skills ship with the Agent 365 Onboarding Kit, not with Microsoft's skills
 
 **Full instructions:** [.a365-kit/addons/a365-kit/SKILL.md](../.a365-kit/addons/a365-kit/SKILL.md)
 
-Maintains the Agent 365 Onboarding Kit itself from inside your coding CLI: check prerequisites, report the installed kit and upstream versions, update the kit in place (only the kit's own files are replaced), and set where updates come from -- the public release or your organisation's own mirror. Use when the user says "update the Agent 365 kit", "check kit prerequisites", "which kit version is this", "set the kit update source", or when the session-start notice says a newer version is available. Kit add-on.
+Maintains the Agent 365 Onboarding Kit itself from inside your coding CLI: check prerequisites, report the installed kit and upstream versions, update the kit in place (only the kit's own files are replaced), and set where updates come from -- the public release or your organisation's own mirror, and show where this agent stands in Agent 365 onboarding. Use when the user says "update the Agent 365 kit", "check kit prerequisites", "which kit version is this", "set the kit update source", "show the Agent 365 status of this agent", or when the session-start notice says a newer version is available. Kit add-on.
 
 ## Add-on: add-java-agent
 

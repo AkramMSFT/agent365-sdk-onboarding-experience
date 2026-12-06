@@ -52,6 +52,8 @@ Purview protected-app location. Record how each value was obtained.
   fails; with an older CLI, read the setup summary for the registration result.
 - Check the CLI's sign-in app with `a365 setup requirements`, which needs no role.
   Do not inspect the app registration with `az rest`, `az ad` or Graph queries.
+- To see what is already in place, run `node .a365-kit/status.mjs`. It reads the project and,
+  when `az` is signed in, the tenant, and changes nothing.
 - A registered blueprint agent or AI Teammate needs no `Agent365.Observability.OtelWrite`
   permission or admin consent for telemetry. A `maven-prod` consent message from an
   older CLI is not a blocker, and setup is not incomplete because of it. Use the

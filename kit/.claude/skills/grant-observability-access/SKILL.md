@@ -39,7 +39,8 @@ hooks:
 
 ## Before granting anything
 
-1. A `maven-prod` consent message from an older `a365` CLI is not a blocker. If that message is
+1. Run `node .a365-kit/status.mjs` to see the registration and telemetry route. A `maven-prod`
+   consent message from an older `a365` CLI is not a blocker. If that message is
    the only reason the user is here, say so and stop.
 2. If span export returns 403, make sure the agent is registered first:
 

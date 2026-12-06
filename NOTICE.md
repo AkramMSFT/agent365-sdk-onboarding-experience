@@ -12,7 +12,7 @@ The bundled version and the exact upstream commit are recorded in `.a365-kit/KIT
 Everything under `.a365-kit/skills/`, `.a365-kit/shared/`, `.a365-kit/hooks/` and `.a365-kit/copilot-instructions.md` originates upstream, except these kit-authored files, whose source is `payload/` in this repository:
 
 - the launchers `agent365-kit.ps1` and `agent365-kit.sh`, and `AGENT365-KIT-README.md`
-- in `.a365-kit/`: `doctor.js`, `kit-version.js`, `run-a365.mjs`, `grant-observability.mjs`, `iam-provisioning.mjs`, `register-agent.mjs`, `lib/`, `settings-fragment.json`, `KIT-VERSION.json` and `addons/`
+- in `.a365-kit/`: `doctor.js`, `kit-version.js`, `run-a365.mjs`, `grant-observability.mjs`, `iam-provisioning.mjs`, `register-agent.mjs`, `status.mjs`, `lib/`, `settings-fragment.json`, `KIT-VERSION.json` and `addons/`
 - in `.a365-kit/hooks/lib/`: `console-observability.js`, `env-config.js` and `kit-validator.js`; `project-scan.js` there is upstream's
 - five validators in `.a365-kit/hooks/stop/`: `validate-add-java-agent.js`, `validate-add-lab-tools.js`, `validate-add-mcp-server.js`, `validate-add-messaging-endpoint.js` and `validate-test-local-channel.js`
 - in `.a365-kit/shared/`: `local-runtime-lessons.md`, `observability-access-package.md`, `purview-kit-notes.md`, `mcp-server-health.md` and `turn-replies.md`

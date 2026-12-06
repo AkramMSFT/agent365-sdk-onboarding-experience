@@ -232,6 +232,8 @@ export async function main(argv, deps = {}) {
       const passed = [['--config-dir', o.configDir === '.' ? null : o.configDir], ['--tenant', o.tenant],
         ['--blueprint-app-id', o.blueprintAppId], ['--blueprint-sp', o.blueprintSp], ['--agent-identity-sp', o.identitySp]]
         .filter(([, v]) => v).map(([flag, v]) => ` ${flag} ${/\s/.test(v) ? `"${v}"` : v}`).join('');
+      log('A registered agent exporting over the S2S route needs none of this. Grant it only if export');
+      log('still returns 403 insufficient_scope after: a365 setup all --agent-registration-only');
       log(`Missing: ${todo.join('; ')}. An administrator can grant it with:`);
       log(`  node .a365-kit/grant-observability.mjs --grant --principals ${o.principals.join(',')}${o.delegated ? ' --delegated' : ''}${passed}`);
       return EXIT.missing;
