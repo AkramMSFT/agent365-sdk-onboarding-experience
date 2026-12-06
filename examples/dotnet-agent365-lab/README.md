@@ -10,7 +10,7 @@ not mean those capabilities have already been configured.
 
 ## Offline first
 
-From this prepared workspace with the .NET 8 SDK:
+From this prepared workspace with the .NET 10 SDK:
 
 ```powershell
 dotnet restore --locked-mode
@@ -68,7 +68,7 @@ dotnet run -- --a365-check
 ```
 
 Refresh groups enabled scopes by audience. `-Servers` refreshes selected resources;
-`-TelemetryOnly` refreshes only the user-to-blueprint assertion. SDK-managed Mail
+`-TelemetryOnly` refreshes only the user-to-blueprint assertion, which the Purview checks exchange on the user's behalf. Telemetry itself uses an app-only token for the child agent identity over the S2S route, obtained with the blueprint credential, and needs no user token or observability consent. SDK-managed Mail
 does not use a human device-code token. Tokens are local and git-ignored.
 The runtime uses the exact configured account/client's encrypted cache for silent
 renewal where possible and never falls back to another user/mailbox.

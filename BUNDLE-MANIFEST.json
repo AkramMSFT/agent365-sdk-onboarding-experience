@@ -18,7 +18,7 @@
       "id": "dotnet-tool-agent",
       "name": ".NET word-count agent",
       "path": "examples/dotnet-tool-agent",
-      "runtime": ".NET SDK 8 / net8.0",
+      "runtime": ".NET SDK 10 / net10.0",
       "description": "Microsoft Agent Framework console agent; offline demonstration and opt-in live inference.",
       "language": "C#"
     },
@@ -34,7 +34,7 @@
       "id": "dotnet-agent365-lab",
       "name": ".NET Agent 365 local lab",
       "path": "examples/dotnet-agent365-lab",
-      "runtime": ".NET 8 SDK; Node 24 for kit tooling",
+      "runtime": ".NET 10 SDK; Node 24 for kit tooling",
       "language": "C#",
       "description": "Opt-in authenticated local Teams host, configurable model provider, Work IQ, agent mailbox and Purview patterns. Offline modes need no tenant."
     },
@@ -300,7 +300,7 @@
     {
       "path": "kit/.a365-kit/KIT-VERSION.json",
       "bytes": 747,
-      "sha256": "6c55c7cfe1fa1f09d054df72e87478ff106b4158496663f499cfb83b7d3c6d30"
+      "sha256": "eab4ab19e325dc4cba36f9c5a66f9106ccad5f501f38b32c1c9b7e18dbc11f0a"
     },
     {
       "path": "kit/.a365-kit/lib/graph.mjs",
@@ -1153,19 +1153,19 @@
       "sha256": "28c77178771c678a021bb98ab30560d8ae90a7f4b0449c514f638c3fa3980dca"
     },
     {
-      "path": "examples/dotnet-agent365-lab/Agent365Checks.cs",
-      "bytes": 8631,
-      "sha256": "c680af53314f516525e2ffe09b0fd72e0f3181fbd872af008e276fb6e290805c"
+      "path": "examples/dotnet-agent365-lab/Agent365AgentTokenProvider.cs",
+      "bytes": 5802,
+      "sha256": "43f8b4355d35b3fd14661c5ebf5c298355105350a3712af3a1b36714ecd43ecb"
     },
     {
-      "path": "examples/dotnet-agent365-lab/Agent365OboTokenProvider.cs",
-      "bytes": 4276,
-      "sha256": "bc969494e2db3f8bad1daf765bad0f8b38015eb0dc45683b78ef4c1aa7ceb887"
+      "path": "examples/dotnet-agent365-lab/Agent365Checks.cs",
+      "bytes": 8981,
+      "sha256": "e2897ade988d54fcbbf7e64a9f0675f7d75087f119f2bdae0013cf8c12bb7c54"
     },
     {
       "path": "examples/dotnet-agent365-lab/Agent365Runtime.cs",
-      "bytes": 11474,
-      "sha256": "becfac7fe78948fa0c5a0653b859cc6a801aabc6f2f9c99eae2b1afd3c8b4ba1"
+      "bytes": 11501,
+      "sha256": "9de74ad6aefb13196d7047cd17e98487b3244d2ce4a721dafdb1576198c53862"
     },
     {
       "path": "examples/dotnet-agent365-lab/Agent365Scopes.cs",
@@ -1179,13 +1179,13 @@
     },
     {
       "path": "examples/dotnet-agent365-lab/Agent365Tokens.cs",
-      "bytes": 6703,
-      "sha256": "08626ed3c75184e3a78651e594a0dda2cca8cec651cd77f8eead2d28107f44bd"
+      "bytes": 8124,
+      "sha256": "367982c905b77bbf971e7dffb001d2425133032a06389211fbe5a9e116e50370"
     },
     {
       "path": "examples/dotnet-agent365-lab/AgentMailboxChecks.cs",
-      "bytes": 3737,
-      "sha256": "5301e469abb148d8d8b9a8d72f40ac044f8b77e83fa3798db99768c9bfa1e789"
+      "bytes": 4020,
+      "sha256": "70b0467c687468e78af3fba590a229a7fc4d132fb51cdb0c6f250bbccbf8d00a"
     },
     {
       "path": "examples/dotnet-agent365-lab/AgentMailboxTokenProvider.cs",
@@ -1259,13 +1259,13 @@
     },
     {
       "path": "examples/dotnet-agent365-lab/OfflineOboHandler.cs",
-      "bytes": 4140,
-      "sha256": "c72d8db91ee866410cb8533c9664c9a910e9a67586f2ec4dc6668a4ec184130b"
+      "bytes": 5299,
+      "sha256": "974bd46d01fdbbe39597e08aa411e9700fa8ea43fd236bab0b5c3873193949f1"
     },
     {
       "path": "examples/dotnet-agent365-lab/packages.lock.json",
-      "bytes": 89140,
-      "sha256": "d95172a7755b7577c5c1b6820464da0ada729e7c462d4b3f10f7f1a6f733931c"
+      "bytes": 26374,
+      "sha256": "023e4f725d51841748d19cec50a961a2a8bf2a7be843db903b75d85d6747e1bd"
     },
     {
       "path": "examples/dotnet-agent365-lab/Program.cs",
@@ -1274,8 +1274,8 @@
     },
     {
       "path": "examples/dotnet-agent365-lab/PurviewDlp.cs",
-      "bytes": 11862,
-      "sha256": "ba46f2e40f457f98df478e15e379d87acb974c586eb749d8310bde2dcd29fcf8"
+      "bytes": 11866,
+      "sha256": "fb79bd7282742052bdfc5b74ed8655a37e2c8cd86444378338099b18c0a79da4"
     },
     {
       "path": "examples/dotnet-agent365-lab/PurviewDlpChecks.cs",
@@ -1284,8 +1284,8 @@
     },
     {
       "path": "examples/dotnet-agent365-lab/README.md",
-      "bytes": 6926,
-      "sha256": "1f2ebf7f0ce93d06a12598f44d048a448e0edf1ebeae22951f44712aaed60788"
+      "bytes": 7162,
+      "sha256": "581d6e89e7e588242bfeef7f6e9951b0ab05114a37cb80cc5245589ace0783ec"
     },
     {
       "path": "examples/dotnet-agent365-lab/Refresh-Agent365Tokens.ps1",
@@ -1339,8 +1339,8 @@
     },
     {
       "path": "examples/dotnet-agent365-lab/ToolAgent.csproj",
-      "bytes": 1264,
-      "sha256": "7e1418efb8edad27c3ce359b03a5c6b313cf2ed0aff7f67c94f740c57b00a228"
+      "bytes": 1222,
+      "sha256": "beeb53fb953f1d12e7c00153a4735d2f06d8a3cce2821233d32f938dca5c33b1"
     },
     {
       "path": "examples/dotnet-agent365-lab/Trace-DiagnosticMail.ps1",
@@ -1369,8 +1369,8 @@
     },
     {
       "path": "examples/dotnet-tool-agent/packages.lock.json",
-      "bytes": 52139,
-      "sha256": "b329172711b396ba5d37ea46a22ae0bc576ff483adbe11419643cb0764307876"
+      "bytes": 10790,
+      "sha256": "5eea06d93c763af2aefa0b89a5f2dc70c60ecbeb455fe5f272750e287f7af654"
     },
     {
       "path": "examples/dotnet-tool-agent/Program.cs",
@@ -1379,13 +1379,13 @@
     },
     {
       "path": "examples/dotnet-tool-agent/README.md",
-      "bytes": 1120,
-      "sha256": "13fd2f1ec20b7035003797422eb7f345a6b6f3490554173936ea2db51c1b7fe5"
+      "bytes": 1121,
+      "sha256": "c0755d7d7eaffb8916e51ca484e8a5ea678c0ed9bf42b5969eb18095db8ff7fe"
     },
     {
       "path": "examples/dotnet-tool-agent/ToolAgent.csproj",
-      "bytes": 564,
-      "sha256": "b6b9a5aac0742d51a8fb8c476e259d8f89e173fab7764e02e7bf79047571f547"
+      "bytes": 565,
+      "sha256": "56832f36ca14e6dd51230d66686c7b21c430c9003609ccda33f7c12eb84788dd"
     },
     {
       "path": "examples/go-tool-agent/.env.example",
@@ -1629,8 +1629,8 @@
     },
     {
       "path": "docs/AGENT-EXAMPLES.md",
-      "bytes": 2979,
-      "sha256": "6ec412d57b58aaf17c52b3d82a7606af66cbbc4ba3631fedabc253e3abfa6d4c"
+      "bytes": 2981,
+      "sha256": "86e45d2f7ebd4fa91afed4d767d617810aea8084c04c0e12d2360619b0a3bdbb"
     },
     {
       "path": "docs/BULK-ONBOARDING.md",
@@ -1664,8 +1664,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 33697,
-      "sha256": "c8c3199d9ebac6fed4fd1f41f68d0b3c5c5d99f277966c920c78e81d773f0010"
+      "bytes": 33699,
+      "sha256": "bdc1e6dc0a71a237c52d4f6cbc1807e4fe0761d9022093c131a8f9219059ca65"
     },
     {
       "path": "GUIDE.md",

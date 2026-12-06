@@ -1,6 +1,6 @@
 # .NET word-count agent
 
-A console agent built on Microsoft Agent Framework, with one in-process tool: `CountWords`. Requires the .NET 8 SDK.
+A console agent built on Microsoft Agent Framework, with one in-process tool: `CountWords`. Requires the .NET 10 SDK.
 
 ## Offline first
 

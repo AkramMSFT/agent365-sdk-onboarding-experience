@@ -344,8 +344,8 @@ Seven runnable starters, each with an offline mode that needs no key and no tena
 | Example | Language | What it shows |
 |---|---|---|
 | `python-teammate` | Python 3.12 | Authenticated aiohttp host, pinned Agent Framework and SDK contracts, app-only telemetry over the S2S route, optional Work IQ |
-| `dotnet-agent365-lab` | C# / .NET 8 | Opt-in Teams host, Work IQ, telemetry, agent mailbox and Purview patterns with offline checks |
-| `dotnet-tool-agent` | C# / .NET 8 | Small Agent Framework console agent with an offline SDK self-test |
+| `dotnet-agent365-lab` | C# / .NET 10 | Opt-in Teams host, Work IQ, telemetry, agent mailbox and Purview patterns with offline checks |
+| `dotnet-tool-agent` | C# / .NET 10 | Small Agent Framework console agent with an offline SDK self-test |
 | `nodejs-tool-agent` | JavaScript / Node 24 | OpenAI Agents SDK tools and an in-memory model, tool, model turn |
 | `java-tool-agent` | Java 21 / Maven | HttpClient and Gson model, tool loop with JUnit tests |
 | `go-tool-agent` | Go 1.24+ | Standard-library model, tool loop with tests |

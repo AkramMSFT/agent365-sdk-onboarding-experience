@@ -42,6 +42,9 @@ internal static class AgentMailboxChecks
             throw new NotSupportedException("The wrapper must use GetAgenticUserTokenAsync.");
         public Task<string> GetAgenticInstanceTokenAsync(string tenantId, string agentAppInstanceId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException("The wrapper must use GetAgenticUserTokenAsync.");
+        public Task<string> GetAgenticInstanceTokenAsync(string tenantId, string agentAppInstanceId, IList<string> scopes,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException("The wrapper must use GetAgenticUserTokenAsync.");
         public Task<string> GetAgenticUserTokenAsync(string tenantId, string agentAppInstanceId, string user, IList<string> scopes,
             CancellationToken cancellationToken = default)
         {

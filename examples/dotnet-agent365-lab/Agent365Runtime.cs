@@ -69,11 +69,11 @@ internal sealed class Agent365Runtime : IAsyncDisposable
             Required(config, "Agent365Local:UserId"),
             Required(config, "Agent365Local:UserPrincipalName"),
             Required(config, "Agent365Local:OperatorClientAppId"));
-        var telemetryTokens = new Agent365OboTokenProvider(tokens,
+        var telemetryTokens = new Agent365AgentTokenProvider(tokens,
             Required(config, "Agent365Observability:AgentBlueprintId"),
             Required(config, "Agent365Observability:AgentId"),
             Required(config, "Agent365Observability:ClientSecret"));
-        await telemetryTokens.GetAsync();
+        await telemetryTokens.GetTelemetryAsync();
 
         using var manifest = JsonDocument.Parse(File.Exists("ToolingManifest.json")
             ? File.ReadAllText("ToolingManifest.json") : "{\"mcpServers\":[]}");
@@ -109,12 +109,12 @@ internal sealed class Agent365Runtime : IAsyncDisposable
         builder.Services.AddSingleton<IMcpToolServerConfigurationService>(sp => sp.GetRequiredService<SafeMcpServerService>());
         builder.Services.AddSingleton<IMcpToolRegistrationService, McpToolRegistrationService>();
 
-        // The exporter needs an agent-identity OBO token exchanged from the user's blueprint-scoped
-        // assertion. A token issued to the CLI client cannot export for this agent.
+        // Telemetry is exported over the S2S route with an app-only token issued to the child agent
+        // identity. The route rejects delegated tokens, including the operator's OBO token.
         builder.UseMicrosoftOpenTelemetry(options =>
         {
             options.Exporters = ExportTarget.Agent365;
-            options.Agent365.UseS2SEndpoint = false;
+            options.Agent365.UseS2SEndpoint = true;
             options.Agent365.TokenResolver = (agentId, tenantId) =>
             {
                 if (agentId != Required(config, "Agent365Observability:AgentId") || tenantId != tokens.TenantId)
@@ -122,7 +122,7 @@ internal sealed class Agent365Runtime : IAsyncDisposable
                 return ResolveTelemetryToken();
             };
         });
-        async Task<string?> ResolveTelemetryToken() => await telemetryTokens.GetAsync();
+        async Task<string?> ResolveTelemetryToken() => await telemetryTokens.GetTelemetryAsync();
         var host = builder.Build();
         try
         {
