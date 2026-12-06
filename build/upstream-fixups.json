@@ -417,6 +417,14 @@
     "expectedCount": 1
   },
   {
+    "id": "skills.make-a365-agent.SKILL.md#l1",
+    "path": "skills\\make-a365-agent\\SKILL.md",
+    "find": "](../../../../AGENTS.md#",
+    "replace": "](https://github.com/microsoft/agent365-skills/blob/main/AGENTS.md#",
+    "expectedCount": 1,
+    "why": "Links to upstream's repository-root AGENTS.md, which the kit does not ship. NOTICE.md section 20."
+  },
+  {
     "id": "skills.make-ai-teammate.SKILL.md#h2",
     "path": "skills\\make-ai-teammate\\SKILL.md",
     "find": "\n> **Trigger phrases** — any of these will activate this skill:\n> - \"make this agent an ai teammate\"\n",
@@ -709,5 +717,13 @@
     "find": "      const err = error as any;\n      await turnContext.sendActivity(`Error: ${err.message || err}`);\n",
     "replace": "      // The user gets a refusal or an apology, never the error text.\n      await turnContext.sendActivity(replyForError(error));\n",
     "expectedCount": 1
+  },
+  {
+    "id": "skills.make-ai-teammate.references.deploy-pipeline.md#l1",
+    "path": "skills\\make-ai-teammate\\references\\deploy-pipeline.md",
+    "find": "](../../../../../AGENTS.md#",
+    "replace": "](https://github.com/microsoft/agent365-skills/blob/main/AGENTS.md#",
+    "expectedCount": 1,
+    "why": "Links to upstream's repository-root AGENTS.md, which the kit does not ship. NOTICE.md section 20."
   }
 ]

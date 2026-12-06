@@ -405,7 +405,10 @@ export async function main(argv, deps = {}) {
       log('Set these repository variables, then add the workflow from the iam-provisioning add-on:');
       for (const l of githubSetup(h)) log('  ' + l);
       log('  gh variable set AGENT_DISPLAY_NAME --body "<the agent\'s display name>"');
-      if (h.github) log(`Create the GitHub environment "${h.github.environment}" in ${h.github.repository}; the federated credential trusts only that environment.`);
+      if (h.github) {
+        log(`Create the GitHub environment "${h.github.environment}" in ${h.github.repository}; the federated credential trusts only that environment.`);
+        log('Protect it: limit its deployment branches to main and add required reviewers, or anyone with write access can get a blueprint token.');
+      }
       if (!o.identity) log('After the first run, set AGENT_IDENTITY_ID to the id it reports, and run this again with --identity <id>.');
       // An Entra agent identity alone is not an Agent 365 agent, and S2S telemetry from an
       // unregistered identity is refused.

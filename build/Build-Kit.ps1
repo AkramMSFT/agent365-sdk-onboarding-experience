@@ -77,6 +77,8 @@ Set-StrictMode -Version Latest
 $RepoRoot    = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $PayloadDir  = Join-Path $RepoRoot 'payload'
 if (-not $OutDir) { $OutDir = Join-Path $RepoRoot 'kit' }
+# Later checks compare full paths, so a relative -OutDir would match nothing.
+$OutDir = [IO.Path]::GetFullPath($OutDir, (Get-Location).ProviderPath)
 
 $KIT_DIR = '.a365-kit'   # Canonical folder name inside the user's project.
 

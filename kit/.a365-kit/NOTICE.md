@@ -289,6 +289,7 @@ The kit adds short pointers to its own material in a few places, and nowhere els
 - `a365-setup`, `make-a365-agent`, `make-ai-teammate`, `instrument-observability` and `copilot-instructions.md` say that a registered agent needs no `Agent365.Observability.OtelWrite` permission, and when the `grant-observability-access` add-on still applies.
 - `a365-setup` checks the CLI's sign-in app with `a365 setup requirements` instead of an open-ended validation that led assistants to improvise Microsoft Graph queries.
 - `a365-setup`, `make-a365-agent`, `make-ai-teammate` and `copilot-instructions.md` tell the CLI not to run `a365 setup` when a separate IAM team must create the blueprint, and send it to the `iam-provisioning` add-on.
+- `make-a365-agent` and `make-ai-teammate` link to upstream's repository-level `AGENTS.md`, which the kit does not ship; the links point to it on GitHub.
 - `copilot-instructions.md` ends with a generated **Kit add-ons** section, because GitHub Copilot reads that file and not the skill folders.
 
 These change where a CLI looks, not what Microsoft's phases do.

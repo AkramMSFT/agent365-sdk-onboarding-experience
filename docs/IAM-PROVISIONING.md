@@ -82,7 +82,7 @@ The check also warns about things that work but weaken the model, such as a clie
    gh variable set AGENT_DISPLAY_NAME --body "Contoso Travel Agent"
    ```
 
-3. **Create the GitHub environment** named in the hand-off, `production` unless the IAM team chose another. The federated credential trusts that environment only. Add required reviewers to it if creating an identity should need an approval.
+3. **Create and protect the GitHub environment** named in the hand-off, `production` unless the IAM team chose another. The federated credential trusts that environment only, so its protection rules decide who can get a blueprint token. In the repository's **Settings > Environments**, limit **Deployment branches and tags** to `main`, and add **Required reviewers** so a person approves each run. Without them, anyone with write access could run the workflow from any branch.
 
 4. **Add the workflow.** Copy `.a365-kit/addons/iam-provisioning/references/register-agent.yml` to `.github/workflows/register-agent.yml`. The agent enters the Agent 365 registry when it is uploaded and activated in the Microsoft 365 admin center, as in the guide.
 

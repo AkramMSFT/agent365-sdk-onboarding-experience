@@ -48,6 +48,11 @@
     Relative paths saved in project config or the build manifest resolve from the project;
     one-off and environment overrides resolve from the caller's working directory.
 
+.PARAMETER AllowUnverifiedUpdate
+    Let -Update install a kit downloaded from a URL that publishes no SHA-256 checksum file.
+    Each release publishes <zip>.sha256 beside the zip, and -Update refuses a download whose
+    hash does not match it. Use this only for a mirror that does not publish the file yet.
+
 .PARAMETER SetUpdateSource
     Persist an update source for this project in a365-kit.config.json (commit it so the whole
     team updates from the same place) and exit. Use it when your organisation mirrors the kit
@@ -72,7 +77,8 @@ param(
     [string] $Launch,
     [switch] $Update,
     [string] $UpdateFrom,
-    [string] $SetUpdateSource
+    [string] $SetUpdateSource,
+    [switch] $AllowUnverifiedUpdate
 )
 
 $ErrorActionPreference = 'Stop'
@@ -221,6 +227,10 @@ if ($Update) {
     $resolved = Get-UpdateSource
     $UpdateFrom = $resolved.Value
     Write-Note "Source  : $UpdateFrom  [$($resolved.Origin)]"
+    # A committed config file can redirect every teammate's update, so say where it came from.
+    if ($resolved.Origin -eq 'a365-kit.config.json' -and $UpdateFrom -ne $PublicSource) {
+        Write-Warn 'This project''s a365-kit.config.json chooses the update source. Update only if you trust it.'
+    }
     if ($resolved.Origin -in @('a365-kit.config.json', 'kit build default') -and
         $UpdateFrom -notmatch '^https?://' -and -not [IO.Path]::IsPathRooted($UpdateFrom)) {
         $UpdateFrom = Join-Path $KitRoot $UpdateFrom
@@ -279,9 +289,28 @@ if ($Update) {
                 [Net.ServicePointManager]::SecurityProtocol = $protocols -bor [Net.SecurityProtocolType]::Tls12
             }
             Invoke-WebRequest -Uri $UpdateFrom -OutFile $zip -UseBasicParsing
+            try {
+                Invoke-WebRequest -Uri "$UpdateFrom.sha256" -OutFile "$zip.sha256" -UseBasicParsing
+            } catch {
+                if (-not $AllowUnverifiedUpdate) {
+                    throw "No SHA-256 checksum is published at $UpdateFrom.sha256, so the download cannot be verified. Publish it beside the zip, or pass -AllowUnverifiedUpdate."
+                }
+                Write-Warn 'Installing without a checksum (-AllowUnverifiedUpdate).'
+            }
         } else {
             if (-not (Test-Path -LiteralPath $UpdateFrom -PathType Leaf)) { throw "Not found: $UpdateFrom" }
             Copy-Item -LiteralPath $UpdateFrom -Destination $zip
+            if (Test-Path -LiteralPath "$UpdateFrom.sha256" -PathType Leaf) {
+                Copy-Item -LiteralPath "$UpdateFrom.sha256" -Destination "$zip.sha256"
+            }
+        }
+        if (Test-Path -LiteralPath "$zip.sha256") {
+            $expected = ((Read-KitText "$zip.sha256").Trim() -split '\s+')[0].ToLowerInvariant()
+            if ($expected -notmatch '^[0-9a-f]{64}$') { throw 'The checksum file is not a SHA-256 value; nothing was changed.' }
+            if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+                throw 'The kit does not match its published SHA-256 checksum; nothing was changed.'
+            }
+            Write-Ok 'SHA-256 checksum verified'
         }
         # The archive is untrusted: check entry paths before extracting and completeness
         # before moving any installed file.

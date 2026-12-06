@@ -345,6 +345,7 @@ test('use-handoff writes the config the other skills read and prints the variabl
   }
   assert.doesNotMatch(r.out, /AGENT_OWNER_IDS|AGENT_BLUEPRINT_OBJECT_ID/);
   assert.match(r.out, /Create the GitHub environment "production"/);
+  assert.match(r.out, /deployment branches to main and add required reviewers/);
   assert.match(r.out, /run this again with --identity/);
 });
 
@@ -589,4 +590,14 @@ test('the workflow template runs the script with OIDC and passes the name throug
   for (const v of ['TENANT_ID', 'AGENT_BLUEPRINT_APP_ID', 'AGENT_SPONSOR_GROUP_ID', 'AGENT_IDENTITY_ID', 'AGENT_DISPLAY_NAME']) {
     assert.match(yml, new RegExp(`${v}: \\$\\{\\{ vars\\.${v} \\}\\}`), v);
   }
+});
+
+test('az is found only in absolute PATH entries, never the current folder', async () => {
+  const { findWindowsAz } = await import(pathToFileURL(path.join(kitDir, 'lib', 'graph.mjs')).href);
+  const present = new Set(['C:\\Tools\\az.exe', 'C:\\Azure\\wbin\\az.cmd']);
+  const exists = file => present.has(file);
+  assert.equal(findWindowsAz({ PATH: '.;relative\\bin;C:\\Azure\\wbin;C:\\Tools' }, exists), 'C:\\Azure\\wbin\\az.cmd');
+  assert.equal(findWindowsAz({ Path: 'C:\\Tools' }, exists), 'C:\\Tools\\az.exe');
+  assert.equal(findWindowsAz({ PATH: '.;relative\\bin' }, () => true), null);
+  assert.equal(findWindowsAz({}, exists), null);
 });

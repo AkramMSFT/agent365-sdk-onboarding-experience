@@ -17,6 +17,8 @@
 #   ./agent365-kit.sh --update --update-from <zip|url>   update once from a local zip or another URL
 #   ./agent365-kit.sh --set-update-source <zip|url>      persist the source for this project
 #                                     (a365-kit.config.json; commit it). Empty string clears it.
+#   ./agent365-kit.sh --update --allow-unverified-update  install a download from a URL that
+#                                     publishes no <zip>.sha256 checksum (a mirror without one)
 #   The update source is the first of these that is set: --update-from, $A365_KIT_UPDATE_SOURCE,
 #   a365-kit.config.json, the build default in .a365-kit/KIT-VERSION.json, then the public
 #   GitHub release. Saved relative paths resolve from the project; one-off and environment
@@ -38,6 +40,7 @@ UPDATE=0
 UPDATE_FROM=''
 SET_UPDATE_SOURCE=''
 SET_UPDATE_SOURCE_GIVEN=0
+ALLOW_UNVERIFIED=0
 PUBLIC_SOURCE='https://github.com/AkramMSFT/agent365-sdk-onboarding-experience/releases/latest/download/agent365-onboarding-kit-latest.zip'
 KIT_CONFIG="$KIT_ROOT/a365-kit.config.json"
 
@@ -51,6 +54,7 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] && [ "$2" = 'claude' ] || { echo 'Usage: --launch claude' >&2; exit 2; }
       shift; LAUNCH="$1" ;;
     --update)             UPDATE=1 ;;
+    --allow-unverified-update) ALLOW_UNVERIFIED=1 ;;
     --update-from|--set-update-source)
       OPTION="$1"
       [ $# -ge 2 ] && [[ "$2" != --* ]] || { echo "$OPTION requires a value (use \"\" to clear a saved source)." >&2; exit 2; }
@@ -119,6 +123,10 @@ if [ "$UPDATE" -eq 1 ]; then
   command -v node >/dev/null 2>&1 || { echo "  node is required to read the kit manifest (it is a kit prerequisite)" >&2; exit 1; }
   resolve_update_source; UPDATE_FROM="$RESOLVED_SOURCE"
   echo "  source  : $UPDATE_FROM  [$SOURCE_ORIGIN]"
+  # A committed config file can redirect every teammate's update, so say where it came from.
+  if [ "$SOURCE_ORIGIN" = 'a365-kit.config.json' ] && [ "$UPDATE_FROM" != "$PUBLIC_SOURCE" ]; then
+    echo "  [warn] This project's a365-kit.config.json chooses the update source. Update only if you trust it." >&2
+  fi
   if [[ "$SOURCE_ORIGIN" == 'a365-kit.config.json' || "$SOURCE_ORIGIN" == 'kit build default' ]] && ! is_http_source "$UPDATE_FROM"; then
     case "$UPDATE_FROM" in
       /*|[A-Za-z]:[\\/]*|\\\\*) ;;
@@ -158,9 +166,29 @@ if [ "$UPDATE" -eq 1 ]; then
   if is_http_source "$UPDATE_FROM"; then
     echo "  downloading $UPDATE_FROM"
     curl -fsSL -o "$ZIP" "$UPDATE_FROM"
+    if ! curl -fsSL -o "$ZIP.sha256" "$UPDATE_FROM.sha256"; then
+      rm -f "$ZIP.sha256"
+      if [ "$ALLOW_UNVERIFIED" -ne 1 ]; then
+        echo "  No SHA-256 checksum is published at $UPDATE_FROM.sha256, so the download cannot be verified." >&2
+        echo "  Publish it beside the zip, or pass --allow-unverified-update." >&2
+        exit 1
+      fi
+      echo "  [warn] Installing without a checksum (--allow-unverified-update)." >&2
+    fi
   else
     [ -f "$UPDATE_FROM" ] || { echo "  not found: $UPDATE_FROM" >&2; exit 1; }
     cp "$UPDATE_FROM" "$ZIP"
+    if [ -f "$UPDATE_FROM.sha256" ]; then cp "$UPDATE_FROM.sha256" "$ZIP.sha256"; fi
+  fi
+  if [ -f "$ZIP.sha256" ]; then
+    node -e '
+      const fs = require("fs"), crypto = require("crypto");
+      const expected = (fs.readFileSync(process.argv[2], "utf8").trim().split(/\s+/)[0] || "").toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(expected)) { console.error("  The checksum file is not a SHA-256 value; nothing was changed."); process.exit(1); }
+      const actual = crypto.createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex");
+      if (actual !== expected) { console.error("  The kit does not match its published SHA-256 checksum; nothing was changed."); process.exit(1); }
+    ' "$ZIP" "$ZIP.sha256"
+    echo "  SHA-256 checksum verified"
   fi
   # The archive is untrusted until its ZIP directory has been checked.
   node - "$ZIP" <<'NODE'

@@ -118,7 +118,9 @@ run with an account that is not a Global Administrator has not been done yet.
    value already there unless the user confirms `--force`.
 2. Run the printed `gh variable set` commands, with the agent's display name filled in. Ask the
    user for it.
-3. Create the GitHub environment the hand-off names. The federated credential trusts only it.
+3. Create the GitHub environment the hand-off names, and protect it: deployment branches limited
+   to `main`, and required reviewers. The federated credential trusts only that environment, so
+   its rules decide who can get a blueprint token.
 4. Copy `.a365-kit/addons/iam-provisioning/references/register-agent.yml` to
    `.github/workflows/register-agent.yml`. The agent enters the Agent 365 registry when
    it is uploaded and activated in the Microsoft 365 admin center, as in the guide.

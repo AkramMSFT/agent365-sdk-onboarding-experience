@@ -17,8 +17,8 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
@@ -70,39 +70,39 @@ jobs:
         shell: pwsh
         working-directory: examples/${{ matrix.example }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: startsWith(matrix.example, 'dotnet')
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
           cache: true
           cache-dependency-path: examples/${{ matrix.example }}/packages.lock.json
       - if: matrix.example == 'nodejs-tool-agent'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: examples/nodejs-tool-agent/package-lock.json
       - if: matrix.example == 'python-teammate'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: examples/python-teammate/requirements-lock.txt
       - if: matrix.example == 'java-tool-agent'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
           cache: maven
           cache-dependency-path: examples/java-tool-agent/pom.xml
       - if: matrix.example == 'go-tool-agent'
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: examples/go-tool-agent/go.mod
           cache: false
       - if: matrix.example == 'rust-tool-agent'
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -110,9 +110,11 @@ jobs:
           key: cargo-${{ runner.os }}-${{ hashFiles('examples/rust-tool-agent/Cargo.lock') }}
 
       - name: Offline build and tests, as the example's README documents them
+        env:
+          EXAMPLE: ${{ matrix.example }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          switch ('${{ matrix.example }}') {
+          switch ($env:EXAMPLE) {
             'dotnet-tool-agent'   { dotnet restore --locked-mode; dotnet run -- --self-test; dotnet run -- --mock "Hello Agent 365" }
             'dotnet-agent365-lab' { dotnet restore --locked-mode; dotnet run -- --self-test; dotnet run -- --mock "Hello Agent 365"; ./Test-Agent365TokenPlan.ps1 }
             'nodejs-tool-agent'   { npm ci --no-audit --no-fund; npm test; npm start }

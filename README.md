@@ -207,7 +207,7 @@ Say *Update the Agent 365 kit.* in your CLI, or run the launcher:
 ./agent365-kit.sh --update
 ```
 
-Only the kit's own files are replaced. Your agent, `.env`, configuration and any skills you added stay as they are. A fix in a new release reaches an agent you onboarded earlier when you ask for that capability again; the release notes say which phrase to use.
+Only the kit's own files are replaced. Your agent, `.env`, configuration and any skills you added stay as they are. From kit 0.3.0 the launcher checks the download against the `.sha256` file each release publishes beside the zip, and changes nothing if they differ. A fix in a new release reaches an agent you onboarded earlier when you ask for that capability again; the release notes say which phrase to use.
 
 > Kits older than 0.2.12 cannot update a project inside a OneDrive folder on Windows. Extract
 > the new kit zip over the project once, as in step 1 of the Quick start; later updates work.
@@ -220,7 +220,7 @@ Only the kit's own files are replaced. Your agent, `.env`, configuration and any
 | One shell or CI job | `$env:A365_KIT_UPDATE_SOURCE = '<zip-or-url>'` | `export A365_KIT_UPDATE_SOURCE=<zip-or-url>` |
 | Every update in this project | `.\agent365-kit.ps1 -SetUpdateSource <zip-or-url>` | `./agent365-kit.sh --set-update-source <zip-or-url>` |
 
-Setting a project source writes `a365-kit.config.json`. Commit it so the whole team updates from the same place, as long as the URL or path holds no credentials. A network share holding `agent365-onboarding-kit-latest.zip` works with no web server at all.
+Setting a project source writes `a365-kit.config.json`. Commit it so the whole team updates from the same place, as long as the URL or path holds no credentials. A network share holding `agent365-onboarding-kit-latest.zip` works with no web server at all. Publish `<zip>.sha256` beside the zip on a web mirror, holding the SHA-256 hash as the release's own `.sha256` file does; without it, an update from a URL needs `-AllowUnverifiedUpdate` (`--allow-unverified-update` in bash). A file path is checked when a `.sha256` file sits beside it. When `a365-kit.config.json` sets the source, the launcher says so before updating.
 
 ## Start from a sample instead
 

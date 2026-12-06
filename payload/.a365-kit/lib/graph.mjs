@@ -1,6 +1,7 @@
 // Shared by the kit's Microsoft Graph tools: the az sign-in, a small Graph client and the
 // errors they report.
 import fs from 'node:fs';
+import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -18,12 +19,30 @@ export function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
 }
 
+// cmd.exe looks in the current folder before PATH, so an az.cmd in an untrusted project would
+// run instead of the Azure CLI. Only absolute PATH entries are searched.
+export function findWindowsAz(env = process.env, exists = fs.existsSync) {
+  for (const dir of (env.PATH ?? env.Path ?? '').split(';')) {
+    if (!dir || !path.win32.isAbsolute(dir)) continue;
+    for (const name of ['az.cmd', 'az.exe']) {
+      const candidate = path.win32.join(dir, name);
+      if (exists(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
 // Every argument is a constant or a validated GUID, so the Windows shell form (needed to run
 // az.cmd) receives nothing it could interpret.
 function az(args) {
-  const r = process.platform === 'win32'
-    ? spawnSync(`az ${args.join(' ')}`, { encoding: 'utf8', shell: true, timeout: 60_000 })
-    : spawnSync('az', args, { encoding: 'utf8', timeout: 60_000 });
+  let r;
+  if (process.platform === 'win32') {
+    const exe = findWindowsAz();
+    if (!exe) return { ok: false, out: '' };
+    r = spawnSync(`"${exe}" ${args.join(' ')}`, { encoding: 'utf8', shell: true, timeout: 60_000 });
+  } else {
+    r = spawnSync('az', args, { encoding: 'utf8', timeout: 60_000 });
+  }
   return { ok: r.status === 0, out: (r.stdout ?? '').trim() };
 }
 

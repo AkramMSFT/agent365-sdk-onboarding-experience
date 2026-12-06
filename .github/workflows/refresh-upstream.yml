@@ -7,6 +7,9 @@ name: Refresh from upstream
 # fails this job and opens an issue instead of shipping a mangled kit.
 #
 # Runs on Windows because the build script is PowerShell with Windows path joins.
+#
+# Inputs reach the scripts only through environment variables, never by expansion inside
+# `run:`. Only a build of upstream main is committed, tagged and released.
 
 on:
   schedule:
@@ -35,8 +38,9 @@ jobs:
     runs-on: windows-latest
     env:
       UPSTREAM_REF: ${{ github.event.inputs.upstream_ref || 'main' }}
+      FORCE: ${{ github.event.inputs.force || 'false' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -44,32 +48,43 @@ jobs:
         id: probe
         shell: pwsh
         run: |
+          if ($env:UPSTREAM_REF -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$' -or $env:UPSTREAM_REF.Contains('..')) {
+            throw "upstream_ref is not a plain branch or tag name: $env:UPSTREAM_REF"
+          }
           $bundled = (Get-Content kit/.a365-kit/KIT-VERSION.json -Raw | ConvertFrom-Json).upstreamCommit
           $lines = @(git ls-remote https://github.com/microsoft/agent365-skills.git "refs/heads/$env:UPSTREAM_REF" "refs/tags/$env:UPSTREAM_REF" "refs/tags/$env:UPSTREAM_REF^{}")
           if (-not $lines) { throw "microsoft/agent365-skills has no branch or tag named $env:UPSTREAM_REF" }
           # An annotated tag names its commit only on the peeled ^{} line, which must be asked for.
           $full = (@($lines | Where-Object { $_ -like '*^{}' }) + $lines)[0].Split("`t")[0]
+          if ($full -cnotmatch '^[0-9a-f]{40}$') { throw "Unexpected commit id from git ls-remote: $full" }
           $short = $full.Substring(0, 7)
           "bundled=$bundled"  >> $env:GITHUB_OUTPUT
           "remote=$short"     >> $env:GITHUB_OUTPUT
           "commit=$full"      >> $env:GITHUB_OUTPUT
-          $changed = ($short -ne $bundled) -or ('${{ github.event.inputs.force }}' -eq 'true')
+          $changed = ($short -ne $bundled) -or ($env:FORCE -eq 'true')
           "changed=$($changed.ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          # A build of another branch or tag is checked, never published as the latest kit.
+          "publish=$((($env:UPSTREAM_REF -ceq 'main') -and $changed).ToString().ToLower())" >> $env:GITHUB_OUTPUT
           Write-Host "bundled upstream: $bundled   remote $env:UPSTREAM_REF: $short   changed: $changed"
 
       - name: Nothing to do
         if: steps.probe.outputs.changed == 'false'
-        run: echo "Upstream ${{ env.UPSTREAM_REF }} is still at ${{ steps.probe.outputs.bundled }}. Kit is current."
+        shell: pwsh
+        env:
+          BUNDLED: ${{ steps.probe.outputs.bundled }}
+        run: Write-Host "Upstream $env:UPSTREAM_REF is still at $env:BUNDLED. Kit is current."
 
       - name: Build the kit
         if: steps.probe.outputs.changed == 'true'
         id: build
         shell: pwsh
+        env:
+          UPSTREAM_COMMIT: ${{ steps.probe.outputs.commit }}
         run: |
           $parts = (Get-Content build/kit.version -Raw).Trim().Split('.')
           $next = "$($parts[0]).$($parts[1]).$([int]$parts[2] + 1)"
           [IO.File]::WriteAllText("$PWD/build/kit.version", "$next`n")
-          ./build/Build-Kit.ps1 -UpstreamRef '${{ steps.probe.outputs.commit }}' -Zip
+          ./build/Build-Kit.ps1 -UpstreamRef $env:UPSTREAM_COMMIT -Zip
           $m = Get-Content kit/.a365-kit/KIT-VERSION.json -Raw | ConvertFrom-Json
           "kit=$($m.kitVersion)"           >> $env:GITHUB_OUTPUT
           "upstream=$($m.upstreamVersion)" >> $env:GITHUB_OUTPUT
@@ -80,38 +95,51 @@ jobs:
         uses: ./.github/actions/verify-kit
 
       - name: Commit the rebuilt kit
-        if: steps.probe.outputs.changed == 'true'
+        if: steps.probe.outputs.publish == 'true'
         shell: pwsh
+        env:
+          KIT: ${{ steps.build.outputs.kit }}
+          UPSTREAM_VERSION: ${{ steps.build.outputs.upstream }}
+          UPSTREAM_COMMIT: ${{ steps.build.outputs.commit }}
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add build/kit.version kit BUNDLE-MANIFEST.json SHA256SUMS.txt
-          git commit -m "Kit v${{ steps.build.outputs.kit }}: refresh from upstream agent365-skills v${{ steps.build.outputs.upstream }} (${{ steps.build.outputs.commit }})"
-          git tag "v${{ steps.build.outputs.kit }}"
-          git push origin HEAD "v${{ steps.build.outputs.kit }}"
+          git commit -m "Kit v$($env:KIT): refresh from upstream agent365-skills v$($env:UPSTREAM_VERSION) ($($env:UPSTREAM_COMMIT))"
+          git tag "v$env:KIT"
+          git push origin HEAD "v$env:KIT"
 
       - name: Release
-        if: steps.probe.outputs.changed == 'true'
+        if: steps.probe.outputs.publish == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          KIT: ${{ steps.build.outputs.kit }}
+          UPSTREAM_COMMIT: ${{ steps.build.outputs.commit }}
         run: |
-          $tag = "v${{ steps.build.outputs.kit }}"
-          $zip = "agent365-onboarding-kit-v${{ steps.build.outputs.kit }}.zip"
-          $bundle = "agent365-onboarding-bundle-v${{ steps.build.outputs.kit }}.zip"
+          $zip = "agent365-onboarding-kit-v$env:KIT.zip"
+          $bundle = "agent365-onboarding-bundle-v$env:KIT.zip"
           Copy-Item $zip agent365-onboarding-kit-latest.zip
-          gh release create $tag $zip agent365-onboarding-kit-latest.zip $bundle --latest `
-            --title "v${{ steps.build.outputs.kit }}" `
-            --notes "Rebuilt from microsoft/agent365-skills ``${{ env.UPSTREAM_REF }}`` at ``${{ steps.build.outputs.commit }}``.`n`nExtract into your agent project root, or run ``agent365-kit.ps1 -Update`` / ``agent365-kit.sh --update`` in a project that already has the kit."
+          # The launchers refuse an update whose zip does not match its .sha256 file.
+          $assets = @($zip, 'agent365-onboarding-kit-latest.zip', $bundle)
+          foreach ($file in @($assets)) {
+            $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            [IO.File]::WriteAllText("$PWD/$file.sha256", "$hash  $file`n")
+            $assets += "$file.sha256"
+          }
+          $notes = "Rebuilt from microsoft/agent365-skills ``$env:UPSTREAM_REF`` at ``$env:UPSTREAM_COMMIT``.`n`nExtract into your agent project root, or run ``agent365-kit.ps1 -Update`` / ``agent365-kit.sh --update`` in a project that already has the kit."
+          gh release create "v$env:KIT" @assets --latest --title "v$env:KIT" --notes $notes
 
       - name: Open or update an issue on failure
         if: failure()
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          REMOTE: ${{ steps.probe.outputs.remote }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          $title = "Upstream refresh failed for ${{ env.UPSTREAM_REF }} @ ${{ steps.probe.outputs.remote }}"
-          $body  = "The scheduled rebuild against microsoft/agent365-skills ``${{ env.UPSTREAM_REF }}`` (``${{ steps.probe.outputs.remote }}``) failed.`n`nMost likely an upstream rewording broke one of the asserted fix-ups in ``build/upstream-fixups.json``; the log names the file and the fix-up id. Update the fix-up (or delete it if upstream fixed the underlying bug) and re-run.`n`nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          $title = "Upstream refresh failed for $env:UPSTREAM_REF @ $env:REMOTE"
+          $body  = "The scheduled rebuild against microsoft/agent365-skills ``$env:UPSTREAM_REF`` (``$env:REMOTE``) failed.`n`nMost likely an upstream rewording broke one of the asserted fix-ups in ``build/upstream-fixups.json``; the log names the file and the fix-up id. Update the fix-up (or delete it if upstream fixed the underlying bug) and re-run.`n`nRun: $env:RUN_URL"
           $open = gh issue list --label upstream-refresh --state open --json number --jq '.[0].number'
           if ($open) { gh issue comment $open --body $body }
           else {
