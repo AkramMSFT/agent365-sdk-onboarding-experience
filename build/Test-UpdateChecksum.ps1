@@ -33,3 +33,5 @@ foreach ($shell in 'powershell.exe', 'pwsh', 'bash') {
     if (Get-ChildItem -LiteralPath $dir -Filter '.a365-kit-update-*' -Force) { throw "$shell left a staging folder" }
     "checksum ok: $shell"
 }
+# The refused update leaves a non-zero LASTEXITCODE, which a pwsh step would report as failure.
+exit 0
