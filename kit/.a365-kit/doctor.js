@@ -106,13 +106,18 @@ const CHECKS = [
   },
   {
     key: 'dotnet',
-    label: '.NET SDK 8+',
+    label: '.NET SDK 8+ (10 recommended)',
     required: true,
     why: 'The a365 CLI ships as a .NET global tool. SDK, not just runtime.',
     probe: () => probe('dotnet --version').then(firstVersion),
+    // The CLI still runs on 8, so 8 and 9 pass with advice rather than block a working setup.
     ok: v => majorOf(v) >= 8,
+    advice: v => (majorOf(v) < 10
+      ? '.NET 8 support ended in November 2026 and Microsoft\'s skills now expect .NET SDK 10: '
+        + (isWin ? 'winget install --id Microsoft.DotNet.SDK.10 -e' : 'brew install --cask dotnet-sdk')
+      : null),
     install: isWin
-      ? 'winget install --id Microsoft.DotNet.SDK.8 -e'
+      ? 'winget install --id Microsoft.DotNet.SDK.10 -e'
       : 'brew install --cask dotnet-sdk   # or https://dot.net/download',
   },
   {
@@ -122,6 +127,11 @@ const CHECKS = [
     why: 'Creates the Agent 365 Blueprint and Entra identity for your agent.',
     probe: () => probe('a365 --version').then(firstVersion),
     ok: v => !!v,
+    // 2.0 exits non-zero when agent registration fails and stops asking for OtelWrite consent.
+    advice: v => (majorOf(v) < 2
+      ? 'a365 CLI 2.0 or later reports a failed agent registration with a non-zero exit: '
+        + 'dotnet tool update -g Microsoft.Agents.A365.DevTools.Cli'
+      : null),
     install: 'dotnet tool install -g Microsoft.Agents.A365.DevTools.Cli',
   },
   {
@@ -197,6 +207,7 @@ async function runCheck(check) {
     why: check.why,
     value,
     passed: check.ok(value),
+    advice: check.ok(value) && check.advice ? check.advice(value) : null,
     install: check.install,
   };
 }
@@ -239,6 +250,13 @@ function report(results) {
     else mark = paint(YELLOW, 'opt ');
     const detail = paint(DIM, r.passed ? (r.value || '') : r.why);
     console.log('  [' + mark + '] ' + r.label.padEnd(width) + '  ' + detail);
+  }
+
+  const advised = results.filter(r => r.advice);
+  if (advised.length) {
+    console.log('');
+    console.log(paint(BOLD, 'Recommended:'));
+    for (const r of advised) console.log(paint(YELLOW, '  ' + r.label + ': ') + r.advice);
   }
 
   if (missingRequired.length || missingOptional.length) {

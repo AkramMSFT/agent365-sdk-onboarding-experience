@@ -525,7 +525,7 @@ if [ -d "$KIT_ROOT/.a365-kit/addons" ]; then
         note_ '        replaces only the kit files, never your agent' ;;
       grant-observability-access)
         cmd_ '"Grant observability access to this agent."'
-        note_ '        the maven-prod OtelWrite permission; an administrator confirms the grant' ;;
+        note_ '        fallback when telemetry is refused after registration; an administrator confirms' ;;
       iam-provisioning)
         cmd_ '"Onboard this agent with separation of duties."'
         note_ '        the IAM team owns the blueprint; a GitHub pipeline creates the identity' ;;
@@ -540,9 +540,9 @@ fi
 printf '  %s---%s\n' "$C_DIM" "$C_RESET"
 note_ 'a365-setup is the entry point. It checks prerequisites, asks which capabilities'
 note_ 'you want, then hands off to make-ai-teammate or make-a365-agent.'
-note_ 'For consent-aware setup, keep your approved options and use:'
+note_ 'Run a365 setup in your own terminal when the skill asks, optionally through the wrapper:'
 cmd_ 'node ./.a365-kit/run-a365.mjs setup <subcommand> [options]'
-note_ 'If setup says maven-prod OtelWrite needs admin consent, ask: "Grant observability access to this agent."'
+note_ 'A maven-prod consent message from an older a365 CLI is not a blocker.'
 echo ''
 
 if [ "$LAUNCH" = 'claude' ]; then

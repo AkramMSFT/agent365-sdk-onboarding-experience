@@ -503,8 +503,9 @@ for (const [name, { files }] of Object.entries(FIXTURES)) {
   }
   projects.set(`fixture:${name}`, dir);
 }
-for (const name of fs.readdirSync(path.join(repo, 'examples')).sort()) {
-  projects.set(`examples/${name}`, path.join(repo, 'examples', name));
+// Only the example folders: a kit extracted into examples/ for a manual test is not a project.
+for (const entry of fs.readdirSync(path.join(repo, 'examples'), { withFileTypes: true })) {
+  if (entry.isDirectory() && !entry.name.startsWith('.')) projects.set(`examples/${entry.name}`, path.join(repo, 'examples', entry.name));
 }
 // CI runs the validators from kit/.
 projects.set('kit', path.join(repo, 'kit'));
@@ -524,6 +525,10 @@ function runValidator(name, cwd) {
     child.on('close', (status, signal) => {
       clearTimeout(timer);
       resolve({ status, signal, stdout, stderr });
+    });
+    child.on('error', error => {
+      clearTimeout(timer);
+      resolve({ status: null, signal: null, stdout, stderr: `${stderr}${error.message}` });
     });
   });
 }

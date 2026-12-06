@@ -48,52 +48,12 @@
     "why": "Phase 9 tells the user to enable an exporter the skill has already enabled. NOTICE.md section 10."
   },
   {
-    "id": "skills.instrument-observability.references.python-observability.md#n1",
-    "path": "skills\\instrument-observability\\references\\python-observability.md",
-    "find": "_token_cache = AgenticTokenCache()\n\nuse_microsoft_opentelemetry(\n    enable_a365=True,\n    a365_enable_observability_exporter=True,   # REQUIRED in 1.0+ to actually export spans\n    a365_token_resolver=_token_cache.get_observability_token,\n)",
-    "replace": "import asyncio\n\n_token_cache = AgenticTokenCache()\n\n# The exporter calls a365_token_resolver synchronously from its own thread, and\n# AgenticTokenCache only has an async getter, so run it on the host loop. Passing the\n# coroutine function directly sends \"Bearer <coroutine object ...>\", which the service\n# rejects as \"Tenant id  is invalid.\" even though the tenant is configured correctly.\nHOST_LOOP: asyncio.AbstractEventLoop | None = None\n\n\ndef _observability_token(agent_id: str, tenant_id: str) -> str | None:\n    if HOST_LOOP is None or not HOST_LOOP.is_running():\n        return None\n    try:\n        return asyncio.run_coroutine_threadsafe(\n            _token_cache.get_observability_token(agent_id, tenant_id), HOST_LOOP\n        ).result(timeout=15)\n    except Exception:\n        return None   # a telemetry failure must never cost a turn\n\n\nuse_microsoft_opentelemetry(\n    enable_a365=True,\n    a365_enable_observability_exporter=True,   # REQUIRED in 1.0+ to actually export spans\n    a365_token_resolver=_observability_token,\n)\n```\n\n`HOST_LOOP` has to be set from code that runs **on** the loop. The simplest place is the\nper-turn handler this skill already instruments — the same function that opens\n`InvokeAgentScope`. Reassigning it each turn is cheap and idempotent:\n\n```python\nimport asyncio\nimport src.agent as core          # the module holding HOST_LOOP\n\nasync def on_message(context, state):\n    core.HOST_LOOP = asyncio.get_running_loop()\n    with InvokeAgentScope.start(...):\n        ...\n```\n\nIf the host has an async startup coroutine, setting it once there works equally well:\n\n```python\nasync def start_server() -> None:\n    core.HOST_LOOP = asyncio.get_running_loop()\n```\n\nLeaving `HOST_LOOP` unset does not fail silently: the exporter logs\n`No token resolved for agent ...; dropping chunk N of M` at ERROR on every export.",
-    "expectedCount": 1,
-    "why": "The OBO sample passes an async getter as the synchronous a365_token_resolver, so every export sends a coroutine as the bearer token. NOTICE.md section 11."
-  },
-  {
-    "id": "skills.instrument-observability.SKILL.md#n4",
-    "path": "skills\\instrument-observability\\SKILL.md",
-    "find": "Wire `a365_token_resolver` to `AgenticTokenCache().get_observability_token` from `microsoft.opentelemetry.a365.hosting.token_cache_helpers` (or a custom resolver reading from `token_cache.py`).",
-    "replace": "Wire `a365_token_resolver` to a **synchronous** callable. Do NOT pass `AgenticTokenCache().get_observability_token` directly: it is `async def`, and the exporter calls the resolver synchronously from its own batch-export thread, so it receives an un-awaited coroutine. A coroutine object is truthy, so the exporter's \"no token\" guard does not catch it and it sends the literal string `Bearer <coroutine object ...>`; the service then rejects every export with `EndpointInvalid` / \"Tenant id  is invalid\" (the blank tenant means unreadable, not missing from config). Use the `run_coroutine_threadsafe` bridge shown in the OBO section of `.a365-kit/skills/instrument-observability/references/python-observability.md`, capturing the running loop in the same per-turn handler you wrap with `InvokeAgentScope`. A custom resolver reading from `token_cache.py` is also fine as long as it is sync.",
-    "expectedCount": 1,
-    "why": "SKILL.md states the same async resolver wiring and is read before the reference doc. NOTICE.md section 11."
-  },
-  {
-    "id": "hooks.stop.validate-instrument-observability.js#n1",
-    "path": "hooks\\stop\\validate-instrument-observability.js",
-    "find": "    const hasS2SEndpoint = anyFileContains(pyFiles, 'use_s2s_endpoint') ||\n                           anyFileContains(pyFiles, 'use_microsoft_opentelemetry');\n    if (!hasS2SEndpoint) {\n      issues.push('S2S: use_microsoft_opentelemetry() or use_s2s_endpoint not found in observability configuration');\n    }\n  }",
-    "replace": "    const hasS2SEndpoint = anyFileContains(pyFiles, 'use_s2s_endpoint') ||\n                           anyFileContains(pyFiles, 'use_microsoft_opentelemetry');\n    if (!hasS2SEndpoint) {\n      issues.push('S2S: use_microsoft_opentelemetry() or use_s2s_endpoint not found in observability configuration');\n    }\n  }\n\n  // a365_token_resolver is called synchronously. Wiring it to the async\n  // get_observability_token sends \"Bearer <coroutine object ...>\", which the exporter's\n  // empty-token check misses because a coroutine is truthy. See NOTICE.md, section 11.\n  const asyncResolverFiles = pyFiles.filter(f => {\n    try {\n      return /a365_token_resolver\\s*=\\s*[\\w.]*\\bget_observability_token\\b/\n        .test(fs.readFileSync(f, 'utf8'));\n    } catch {\n      return false;\n    }\n  });\n  if (asyncResolverFiles.length) {\n    issues.push('a365_token_resolver is wired directly to the async get_observability_token (' +\n      asyncResolverFiles.map(f => path.basename(f)).join(', ') +\n      ') -- the exporter calls it synchronously, so every export is rejected with ' +\n      'EndpointInvalid / \"Tenant id  is invalid\". Use the run_coroutine_threadsafe bridge ' +\n      'in references/python-observability.md (OBO section)');\n  }",
-    "expectedCount": 1,
-    "why": "The validator does not catch the async resolver in code already written. NOTICE.md section 11."
-  },
-  {
-    "id": "skills.instrument-observability.SKILL.md#n5",
-    "path": "skills\\instrument-observability\\SKILL.md",
-    "find": "RefreshObservabilityToken",
-    "replace": "refreshObservabilityToken",
-    "expectedCount": 2,
-    "why": "SKILL.md spells the Node.js API RefreshObservabilityToken, which is undefined; both occurrences become refreshObservabilityToken. NOTICE.md section 12."
-  },
-  {
-    "id": "hooks.stop.validate-instrument-observability.js#n2",
-    "path": "hooks\\stop\\validate-instrument-observability.js",
-    "find": "    const hasS2SEndpoint = anyFileContains(tsFiles, 'useS2SEndpoint') ||\n                           anyFileContains(tsFiles, 'useMicrosoftOpenTelemetry');\n    if (!hasS2SEndpoint) {\n      issues.push('S2S: useMicrosoftOpenTelemetry() or useS2SEndpoint not found in observability configuration');\n    }\n  }",
-    "replace": "    const hasS2SEndpoint = anyFileContains(tsFiles, 'useS2SEndpoint') ||\n                           anyFileContains(tsFiles, 'useMicrosoftOpenTelemetry');\n    if (!hasS2SEndpoint) {\n      issues.push('S2S: useMicrosoftOpenTelemetry() or useS2SEndpoint not found in observability configuration');\n    }\n  }\n\n  // On the OBO path the resolver reads a cache that only refreshObservabilityToken fills,\n  // so without the per-turn call nothing is exported. The PascalCase name is undefined\n  // and throws on the first turn. See NOTICE.md, section 12.\n  if (authMode !== 's2s') {\n    const wiresCacheResolver = anyFileContains(tsFiles, 'getObservabilityToken');\n    const refreshesPerTurn = anyFileContains(tsFiles, 'refreshObservabilityToken');\n    if (wiresCacheResolver && !refreshesPerTurn) {\n      issues.push('OBO: tokenResolver reads AgenticTokenCacheInstance but no call to ' +\n        'refreshObservabilityToken() was found -- the cache is never filled, the resolver ' +\n        'returns \"\" and no spans are exported. Call it at the start of each handler turn');\n    }\n    const badCase = tsFiles.filter(f => {\n      try {\n        return /\\.RefreshObservabilityToken\\b/.test(fs.readFileSync(f, 'utf8'));\n      } catch {\n        return false;\n      }\n    });\n    if (badCase.length) {\n      issues.push('RefreshObservabilityToken is spelled PascalCase in ' +\n        badCase.map(f => path.basename(f)).join(', ') +\n        ' -- the shipped API is refreshObservabilityToken (camelCase since GA 1.0); ' +\n        'the PascalCase name is undefined and throws on the first turn');\n    }\n  }",
-    "expectedCount": 1,
-    "why": "The validator does not check for the per-turn refreshObservabilityToken call that the Node.js OBO token cache depends on. NOTICE.md section 12."
-  },
-  {
     "id": "hooks.stop.validate-instrument-observability.js#n3",
     "path": "hooks\\stop\\validate-instrument-observability.js",
     "find": "  const hasAppSettingsConfig = anyFileContains(appSettingsFiles,\n    'EnableAgent365Exporter', 'Agent365Observability');\n  if (!hasAppSettingsConfig) {\n    issues.push('appsettings.json does not contain A365 observability config (EnableAgent365Exporter)');\n  }",
-    "replace": "  const hasAppSettingsConfig = anyFileContains(appSettingsFiles,\n    'EnableAgent365Exporter', 'Agent365Observability');\n  if (!hasAppSettingsConfig) {\n    issues.push('appsettings.json does not contain A365 observability config (EnableAgent365Exporter)');\n  }\n\n  // Nothing is exported unless the root appsettings.json enables the exporter.\n  // appsettings.Development.json is meant to be false. See NOTICE.md, section 13.\n  const hasExporterKey = anyFileContains(appSettingsFiles, 'EnableAgent365Exporter');\n  const exporterIsOn = appSettingsFiles.some(f => {\n    try {\n      return /\"EnableAgent365Exporter\"\\s*:\\s*true/i.test(fs.readFileSync(f, 'utf8'));\n    } catch {\n      return false;\n    }\n  });\n  if (hasExporterKey && !exporterIsOn) {\n    issues.push('EnableAgent365Exporter is present in appsettings.json but not \"true\" -- the agent is instrumented but exports nothing; set it to true and restart');\n  }\n\n  // On the OBO path the exporter token comes from a cache that only the per-turn\n  // RegisterObservability() call fills. See NOTICE.md, section 13.\n  if (authMode !== 's2s' && hasDistroWired && !anyFileContains(csFiles, 'RegisterObservability')) {\n    issues.push('OBO: no call to RegisterObservability() found in any .cs file -- the exporter token cache ' +\n      'is never filled, so no spans are exported. Call it once per turn in the agent handler');\n  }",
+    "replace": "  const hasAppSettingsConfig = anyFileContains(appSettingsFiles,\n    'EnableAgent365Exporter', 'Agent365Observability');\n  if (!hasAppSettingsConfig) {\n    issues.push('appsettings.json does not contain A365 observability config (EnableAgent365Exporter)');\n  }\n\n  // Nothing is exported unless the root appsettings.json enables the exporter.\n  // appsettings.Development.json is meant to be false. See NOTICE.md, section 13.\n  const hasExporterKey = anyFileContains(appSettingsFiles, 'EnableAgent365Exporter');\n  const exporterIsOn = appSettingsFiles.some(f => {\n    try {\n      return /\"EnableAgent365Exporter\"\\s*:\\s*true/i.test(fs.readFileSync(f, 'utf8'));\n    } catch {\n      return false;\n    }\n  });\n  if (hasExporterKey && !exporterIsOn) {\n    issues.push('EnableAgent365Exporter is present in appsettings.json but not \"true\" -- the agent is instrumented but exports nothing; set it to true and restart');\n  }",
     "expectedCount": 1,
-    "why": "The .NET validator checks that EnableAgent365Exporter exists, not that it is true, and never checks for RegisterObservability. NOTICE.md section 13."
+    "why": "The .NET validator checks that EnableAgent365Exporter exists, not that it is true. NOTICE.md section 13. (RegisterObservability check retired: upstream 412396f now forbids per-turn delegated registration.)"
   },
   {
     "id": "skills.a365-code-validator.SKILL.md#n1",
@@ -123,14 +83,7 @@
     "id": "copilot-instructions.md#h1",
     "path": "copilot-instructions.md",
     "find": "\n---\n\n## Quick reference\n\n| Skill | When to invoke | Delegates to |",
-    "replace": "\n---\n\n## Kit runtime corrections\n\nRead `.a365-kit/shared/local-runtime-lessons.md` before onboarding, provisioning, hosting or capability changes. Apply its corrections when older snippets below conflict. Never infer a sender identity, license restriction, successful delivery, or a completed integration from an assistant response alone.\n\n> **maven-prod observability consent:** Running setup through `node .a365-kit/run-a365.mjs setup ...` with the same approved arguments catches this hand-off. If the CLI says the blueprint needs `maven-prod [Agent365.Observability.OtelWrite]` consent, follow the `grant-observability-access` add-on: `node .a365-kit/grant-observability.mjs --check` shows what is missing, then an administrator runs it with `--grant` and confirms. An access package is an optional alternative, in `.a365-kit/shared/observability-access-package.md`. A CLI exit 0 is not completed consent: re-run `--check` until every line reads granted.\n\n> **Blueprint owned by an IAM team:** If the organisation's IAM team must create the blueprint and its permissions, do not run `a365 setup all`, `a365 setup blueprint` or `a365 setup permissions`. Follow the `iam-provisioning` add-on instead: `node .a365-kit/iam-provisioning.mjs --plan` prints the requests for that team, and `--use-handoff` points this project at the blueprint they create.\n\n## Quick reference\n\n| Skill | When to invoke | Delegates to |",
-    "expectedCount": 1
-  },
-  {
-    "id": "copilot-instructions.md#h2",
-    "path": "copilot-instructions.md",
-    "find": "3. **OBO path** (`obo` / `agentic-user`, including AI Teammate): calls `useMicrosoftOpenTelemetry()` (Node.js/Python) or `builder.UseMicrosoftOpenTelemetry(o => ...)` (.NET) — the distro **auto-registers `IExporterTokenCache<AgenticTokenStruct>`** in DI for .NET, so no separate `AddAgenticTracingExporter()` or `AddA365Tracing()` call is needed. Token resolver wired to per-turn token refresh via `RegisterObservability(...)` in the message handler. Also requires `.UseOpenTelemetry()` on the `IChatClient` so the AI SDK emits `gen_ai` spans for `InvokeAgentScope` to anchor. Agent id resolved for both Teams agentic turns (via `Activity.GetAgenticInstanceId()`) and Playground/WebChat OBO turns (via `Utility.ResolveAgentIdentity` decoding the OBO token); observability is gracefully skipped when neither path yields a real (agent, tenant) tuple — avoids polluting traces with `Guid.Empty`-grouped orphan spans the exporter cannot authenticate.\n",
-    "replace": "3. **OBO path** (`obo` / `agentic-user`, including AI Teammate): calls `useMicrosoftOpenTelemetry()` (Node.js/Python) or `builder.UseMicrosoftOpenTelemetry(o => ...)` (.NET) — for .NET 1.0.3, explicitly register `IExporterTokenCache<AgenticTokenStruct>` with `AgenticTokenCache` in DI and connect `o.Agent365.TokenResolver` to that same cache using the reference Program pattern. A distro call alone does not supply this binding. Token resolver wired to per-turn token refresh via `RegisterObservability(...)` in the message handler. Also requires `.UseOpenTelemetry()` on the `IChatClient` so the AI SDK emits `gen_ai` spans for `InvokeAgentScope` to anchor. Agent id resolved for both Teams agentic turns (via `Activity.GetAgenticInstanceId()`) and Playground/WebChat OBO turns (via `Utility.ResolveAgentIdentity` decoding the OBO token); observability is gracefully skipped when neither path yields a real (agent, tenant) tuple — avoids polluting traces with `Guid.Empty`-grouped orphan spans the exporter cannot authenticate.\n",
+    "replace": "\n---\n\n## Kit runtime corrections\n\nRead `.a365-kit/shared/local-runtime-lessons.md` before onboarding, provisioning, hosting or capability changes. Apply its corrections when older snippets below conflict. Never infer a sender identity, license restriction, successful delivery, or a completed integration from an assistant response alone.\n\n> **Observability permission:** Agent 365 telemetry is exported over the S2S route with a token issued to the agent itself. A registered blueprint agent or AI Teammate needs no `Agent365.Observability.OtelWrite` permission and no admin consent, so a `maven-prod` consent message from an older `a365` CLI is not a blocker. If span export returns 403, first make sure the agent is registered: `a365 setup all --agent-registration-only`. Only if it still returns 403 `insufficient_scope`, follow the `grant-observability-access` add-on.\n\n> **Blueprint owned by an IAM team:** If the organisation's IAM team must create the blueprint and its permissions, do not run `a365 setup all`, `a365 setup blueprint` or `a365 setup permissions`. Follow the `iam-provisioning` add-on instead: `node .a365-kit/iam-provisioning.mjs --plan` prints the requests for that team, and `--use-handoff` points this project at the blueprint they create.\n\n## Quick reference\n\n| Skill | When to invoke | Delegates to |",
     "expectedCount": 1
   },
   {
@@ -234,8 +187,8 @@
   {
     "id": "hooks.stop.validate-instrument-observability.js#h4",
     "path": "hooks\\stop\\validate-instrument-observability.js",
-    "find": "  //   - OBO/agentic-user: distro auto-registers IExporterTokenCache<AgenticTokenStruct>; no extra DI calls\n  //   - S2S: UseMicrosoftOpenTelemetry + AddAgent365Observability for the scaffold token service\n  // Legacy (pre-distro, kept for older agents): AddA365Tracing + AddAgenticTracingExporter (OBO)\n  //   or AddA365Tracing + AddAgent365Observability (S2S)\n  const programFiles = filterByName(allFiles, 'Program.cs');\n",
-    "replace": "  //   - OBO/agentic-user: explicitly register/connect the cache, or supply a custom TokenResolver\n  //   - S2S: UseMicrosoftOpenTelemetry + AddAgent365Observability for the scaffold token service\n  // Legacy (pre-distro, kept for older agents): AddA365Tracing + AddAgenticTracingExporter (OBO)\n  //   or AddA365Tracing + AddAgent365Observability (S2S)\n  const programFiles = filterByName(allFiles, '.cs').filter(f => !/(?:^|[\\\\/])tests?[\\\\/]|(?:Tests|Checks)\\.cs$/i.test(f));\n",
+    "find": "  //   or AddA365Tracing + AddAgent365Observability (S2S)\n  const programFiles = filterByName(allFiles, 'Program.cs');\n",
+    "replace": "  //   or AddA365Tracing + AddAgent365Observability (S2S)\n  // The kit scans every non-test .cs file: hosts often wire the distro outside Program.cs.\n  const programFiles = filterByName(allFiles, '.cs').filter(f => !/(?:^|[\\\\/])tests?[\\\\/]|(?:Tests|Checks)\\.cs$/i.test(f));\n",
     "expectedCount": 1
   },
   {
@@ -248,8 +201,8 @@
   {
     "id": "hooks.stop.validate-instrument-observability.js#h6",
     "path": "hooks\\stop\\validate-instrument-observability.js",
-    "find": "  if (hasExporterKey && !exporterIsOn) {\n    issues.push('EnableAgent365Exporter is present in appsettings.json but not \"true\" -- the agent is instrumented but exports nothing; set it to true and restart');\n  }\n\n  // On the OBO path the exporter token comes from a cache that only the per-turn\n  // RegisterObservability() call fills. See NOTICE.md, section 13.\n  if (authMode !== 's2s' && hasDistroWired && !anyFileContains(csFiles, 'RegisterObservability')) {\n",
-    "replace": "  if (explicitTargets.length && !explicitAgent365) {\n    issues.push('The explicit unified-distro exporter selection excludes Agent365; select Agent365 for backend telemetry or record an intentional console-only mode');\n  } else if (hasExporterKey && !exporterIsOn && !explicitAgent365) {\n    issues.push('No enabled Agent365 exporter found in the root flag or an explicit unified-distro selection; verify the effective exporter configuration');\n  }\n\n  // The distro needs an explicit OBO resolver. Custom resolvers need not use the SDK cache.\n  if (authMode !== 's2s' && hasDistroWired && !anyFileContains(csFiles, 'TokenResolver')) {\n    issues.push('OBO: wire Agent365.TokenResolver explicitly; UseMicrosoftOpenTelemetry does not automatically register and connect the application token cache');\n  }\n  const usesSdkTokenCache = anyFileContains(csFiles, 'IExporterTokenCache') ||\n    anyFileContains(csFiles, 'AgenticTokenCache');\n  if (authMode !== 's2s' && hasDistroWired && usesSdkTokenCache && !anyFileContains(csFiles, 'RegisterObservability')) {\n",
+    "find": "  if (hasExporterKey && !exporterIsOn) {\n    issues.push('EnableAgent365Exporter is present in appsettings.json but not \"true\" -- the agent is instrumented but exports nothing; set it to true and restart');\n  }\n",
+    "replace": "  if (explicitTargets.length && !explicitAgent365) {\n    issues.push('The explicit unified-distro exporter selection excludes Agent365; select Agent365 for backend telemetry or record an intentional console-only mode');\n  } else if (hasExporterKey && !exporterIsOn && !explicitAgent365) {\n    issues.push('No enabled Agent365 exporter found in the root flag or an explicit unified-distro selection; verify the effective exporter configuration');\n  }\n",
     "expectedCount": 1
   },
   {
@@ -302,13 +255,6 @@
     "expectedCount": 1
   },
   {
-    "id": "shared.agent-detection.md#h3",
-    "path": "shared\\agent-detection.md",
-    "find": "  - **.NET (`**/*.cs`)**: entry = `UseMicrosoftOpenTelemetry` *(distro auto-registers `IExporterTokenCache<AgenticTokenStruct>` for OBO so the call itself doubles as the token signal)*; handler = `BaggageBuilder` OR `BaggageTurnMiddleware` OR `InvokeAgentScope.Start`.\n",
-    "replace": "  - **.NET (`**/*.cs`)**: entry = `UseMicrosoftOpenTelemetry`; token = `TokenResolver` plus explicit shared-cache wiring (`IExporterTokenCache<AgenticTokenStruct>`) or an existing verified custom resolver; handler = `BaggageBuilder` OR `BaggageTurnMiddleware` OR `InvokeAgentScope.Start`.\n",
-    "expectedCount": 1
-  },
-  {
     "id": "skills.a365-code-validator.SKILL.md#h1",
     "path": "skills\\a365-code-validator\\SKILL.md",
     "find": "\n> **Trigger phrases** — any of these will activate this skill automatically:\n> - \"validate a365 code\"\n",
@@ -333,8 +279,16 @@
     "id": "skills.a365-setup.SKILL.md#h1",
     "path": "skills\\a365-setup\\SKILL.md",
     "find": "\n# Agent 365 CLI Setup\n\n> **Trigger phrases** — any of these will activate this skill automatically:\n> - \"set up agent 365 for this agent\"\n> - \"run a365 setup\"",
-    "replace": "\n# Agent 365 CLI Setup\n\n> **maven-prod observability consent:** Running setup through `node .a365-kit/run-a365.mjs setup ...` with the same approved arguments catches this hand-off. If the CLI says the blueprint needs `maven-prod [Agent365.Observability.OtelWrite]` consent, follow the `grant-observability-access` add-on: `node .a365-kit/grant-observability.mjs --check` shows what is missing, then an administrator runs it with `--grant` and confirms. An access package is an optional alternative, in `.a365-kit/shared/observability-access-package.md`. A CLI exit 0 is not completed consent: re-run `--check` until every line reads granted.\n\n> **Blueprint owned by an IAM team:** If the organisation's IAM team must create the blueprint and its permissions, do not run `a365 setup all`, `a365 setup blueprint` or `a365 setup permissions`. Follow the `iam-provisioning` add-on instead: `node .a365-kit/iam-provisioning.mjs --plan` prints the requests for that team, and `--use-handoff` points this project at the blueprint they create.\n\n> **Kit runtime corrections:** Before commands or code edits, read `.a365-kit/shared/local-runtime-lessons.md`. Its verified identity, authentication, transport and verification corrections supersede conflicting older snippets below. Preserve the existing framework and explicit user choices.\n\n> **Trigger phrases** — any of these will activate this skill automatically:\n> - \"set up agent 365 for this agent\"\n> - \"run a365 setup\"",
+    "replace": "\n# Agent 365 CLI Setup\n\n> **Observability permission:** Agent 365 telemetry is exported over the S2S route with a token issued to the agent itself. A registered blueprint agent or AI Teammate needs no `Agent365.Observability.OtelWrite` permission and no admin consent, so a `maven-prod` consent message from an older `a365` CLI is not a blocker. If span export returns 403, first make sure the agent is registered: `a365 setup all --agent-registration-only`. Only if it still returns 403 `insufficient_scope`, follow the `grant-observability-access` add-on.\n\n> **Blueprint owned by an IAM team:** If the organisation's IAM team must create the blueprint and its permissions, do not run `a365 setup all`, `a365 setup blueprint` or `a365 setup permissions`. Follow the `iam-provisioning` add-on instead: `node .a365-kit/iam-provisioning.mjs --plan` prints the requests for that team, and `--use-handoff` points this project at the blueprint they create.\n\n> **Kit runtime corrections:** Before commands or code edits, read `.a365-kit/shared/local-runtime-lessons.md`. Its verified identity, authentication, transport and verification corrections supersede conflicting older snippets below. Preserve the existing framework and explicit user choices.\n\n> **Trigger phrases** — any of these will activate this skill automatically:\n> - \"set up agent 365 for this agent\"\n> - \"run a365 setup\"",
     "expectedCount": 1
+  },
+  {
+    "id": "skills.a365-setup.SKILL.md#c1",
+    "path": "skills\\a365-setup\\SKILL.md",
+    "find": "To validate the app and check consent status before running setup:\n\n```bash\na365 query-entra --help\n```\n\nThis surfaces scope grants, permission status, and consent state — useful for diagnosing `Authorization_RequestDenied` errors before they block `setup all`.\n",
+    "replace": "To validate the app and its consent before running setup, run the CLI's own check:\n\n```bash\na365 setup requirements\n```\n\n`Client App Configuration` must read `Pass`. Recent CLI versions use Microsoft's managed client app when the tenant has it, so a tenant without an app named \"Agent 365 CLI\" can still pass. Do not inspect the app registration with `az rest`, `az ad` or Microsoft Graph queries: `a365 setup requirements` checks the app, its permissions and its consent, and names what is missing.\n",
+    "expectedCount": 1,
+    "why": "The skill demands client-app validation but offers only `query-entra --help`, so assistants improvise Graph queries. NOTICE.md section 20."
   },
   {
     "id": "skills.a365-setup.SKILL.md#h2",
@@ -389,7 +343,7 @@
     "id": "skills.instrument-observability.SKILL.md#h2",
     "path": "skills\\instrument-observability\\SKILL.md",
     "find": "\n> **Trigger phrases** — any of these will activate this skill automatically:\n> - \"instrument observability for this agent\"\n",
-    "replace": "\n> **maven-prod observability consent:** Running setup through `node .a365-kit/run-a365.mjs setup ...` with the same approved arguments catches this hand-off. If the CLI says the blueprint needs `maven-prod [Agent365.Observability.OtelWrite]` consent, follow the `grant-observability-access` add-on: `node .a365-kit/grant-observability.mjs --check` shows what is missing, then an administrator runs it with `--grant` and confirms. An access package is an optional alternative, in `.a365-kit/shared/observability-access-package.md`. A CLI exit 0 is not completed consent: re-run `--check` until every line reads granted.\n\n> **Kit runtime corrections:** Before commands or code edits, read `.a365-kit/shared/local-runtime-lessons.md`. Its verified identity, authentication, transport and verification corrections supersede conflicting older snippets below. Preserve the existing framework and explicit user choices.\n\n> **Trigger phrases** — any of these will activate this skill automatically:\n> - \"instrument observability for this agent\"\n",
+    "replace": "\n> **Observability permission:** Agent 365 telemetry is exported over the S2S route with a token issued to the agent itself. A registered blueprint agent or AI Teammate needs no `Agent365.Observability.OtelWrite` permission and no admin consent, so a `maven-prod` consent message from an older `a365` CLI is not a blocker. If span export returns 403, first make sure the agent is registered: `a365 setup all --agent-registration-only`. Only if it still returns 403 `insufficient_scope`, follow the `grant-observability-access` add-on.\n\n> **Kit runtime corrections:** Before commands or code edits, read `.a365-kit/shared/local-runtime-lessons.md`. Its verified identity, authentication, transport and verification corrections supersede conflicting older snippets below. Preserve the existing framework and explicit user choices.\n\n> **Trigger phrases** — any of these will activate this skill automatically:\n> - \"instrument observability for this agent\"\n",
     "expectedCount": 1
   },
   {
@@ -400,24 +354,10 @@
     "expectedCount": 1
   },
   {
-    "id": "skills.instrument-observability.SKILL.md#h5",
-    "path": "skills\\instrument-observability\\SKILL.md",
-    "find": "\n2. **Edit** — Add observability wiring following the reference pattern in `dotnet-observability.md`:\n   - Add `using Microsoft.OpenTelemetry;` to `Program.cs`.\n   - **OBO / agentic-user path** (AI Teammate AND Standard .NET agents): Call `builder.UseMicrosoftOpenTelemetry(o => { ... })` with `o.Exporters = ExportTarget.Agent365 | ExportTarget.Console` (Dev) or `ExportTarget.Agent365` (Production). The distro **auto-registers `IExporterTokenCache<AgenticTokenStruct>`** in DI — no `AddAgenticTracingExporter()` call needed. Leave `o.Agent365.Exporter.UseS2SEndpoint` at its default (`false`) — the exporter POSTs to `/observability/` which the OBO token cache authenticates. Also set `\"EnableAgent365Exporter\": true` in `appsettings.json` to activate the backend exporter — the SDK defaults this to `false` when absent, so without it the exporter is wired but inert.\n   - **Required: `IChatClient.UseOpenTelemetry()`** — when registering the `IChatClient` (e.g. Azure OpenAI), chain `.AsBuilder().UseFunctionInvocation().UseOpenTelemetry(sourceName: null, cfg => cfg.EnableSensitiveData = true).Build()`. This is what makes the AI SDK emit the `gen_ai.inference` and `gen_ai.tool` spans that `InvokeAgentScope` (Phase 5.5) anchors as children. **Skipping this means no LLM spans appear in MAC, even with everything else wired** — the `InvokeAgent` parent becomes a hollow span. `EnableSensitiveData = true` includes prompts/completions in span attributes (PII consideration — set to `false` for regulated data).\n   - **S2S path**: First **Write** the two scaffold files from the reference doc — `Observability/ObservabilityServiceExtensions.cs` (DI extension with `AddAgent365Observability()` using `ServiceTokenCache` and conditional `ObservabilityTokenService`) and `Observability/ObservabilityTokenService.cs` (background service that acquires the Observability API token via the MSAL FMI 3-hop chain with `.WithFmiPath()` targeting scope `api://9b975845-388f-4429-889e-eab1ef63949c/.default`, supports MSI with client-secret fallback). Then call `builder.Services.AddAgent365Observability();` and `builder.UseMicrosoftOpenTelemetry(...)` with token resolver reading from the `ServiceTokenCache`. **Critical:** Set `o.Agent365.Exporter.UseS2SEndpoint = true` in the options callback — without this, the exporter posts to the wrong path (`/observability/` instead of `/observabilityService/`) and gets HTTP 401. See \"Known Issues\" section.\n   - Optionally register `adapter.Use(new BaggageTurnMiddleware())` (OBO path only) to auto-populate baggage on every request\n   - Mark all new lines with: `// A365 Observability — best-effort instrumentation (verify against official sample)`",
-    "replace": "\n2. **Edit** — Add observability wiring following the reference pattern in `dotnet-observability.md`:\n   - Add `using Microsoft.OpenTelemetry;` to `Program.cs`.\n   - **OBO / agentic-user path** (AI Teammate and Standard .NET agents): Explicitly register `IExporterTokenCache<AgenticTokenStruct>` with `AgenticTokenCache` in DI and set `o.Agent365.TokenResolver` to read that same instance, using the complete Program pattern in `dotnet-observability.md`. `Microsoft.OpenTelemetry` 1.0.3 does not register this application cache automatically. Preserve the selected local/export configuration. Leave `o.Agent365.UseS2SEndpoint` false for this path. Do not install duplicate legacy observability packages.\n   - **Required: `IChatClient.UseOpenTelemetry()`** — when registering the `IChatClient` (e.g. Azure OpenAI), chain `.AsBuilder().UseFunctionInvocation().UseOpenTelemetry(sourceName: null, cfg => cfg.EnableSensitiveData = true).Build()`. This is what makes the AI SDK emit the `gen_ai.inference` and `gen_ai.tool` spans that `InvokeAgentScope` (Phase 5.5) anchors as children. **Skipping this means no LLM spans appear in MAC, even with everything else wired** — the `InvokeAgent` parent becomes a hollow span. `EnableSensitiveData = true` includes prompts/completions in span attributes (PII consideration — set to `false` for regulated data).\n   - **S2S path**: First **Write** the two scaffold files from the reference doc — `Observability/ObservabilityServiceExtensions.cs` (DI extension with `AddAgent365Observability()` using `ServiceTokenCache` and conditional `ObservabilityTokenService`) and `Observability/ObservabilityTokenService.cs` (background service that acquires the Observability API token via the MSAL FMI 3-hop chain with `.WithFmiPath()` targeting scope `api://9b975845-388f-4429-889e-eab1ef63949c/.default`, supports MSI with client-secret fallback). Then call `builder.Services.AddAgent365Observability();` and `builder.UseMicrosoftOpenTelemetry(...)` with token resolver reading from the `ServiceTokenCache`. **Critical:** Set `o.Agent365.UseS2SEndpoint = true` in the options callback — without this, the exporter posts to the wrong path (`/observability/` instead of `/observabilityService/`) and gets HTTP 401. See \"Known Issues\" section.\n   - Optionally register `adapter.Use(new BaggageTurnMiddleware())` (OBO path only) to auto-populate baggage on every request\n   - Mark all new lines with: `// A365 Observability — best-effort instrumentation (verify against official sample)`",
-    "expectedCount": 1
-  },
-  {
     "id": "skills.instrument-observability.SKILL.md#h7",
     "path": "skills\\instrument-observability\\SKILL.md",
     "find": "> **Skip this phase** if BaggageMiddleware was registered in Phase 3 — the middleware handles\n",
-    "replace": "> **Skip only duplicate baggage setup in this phase** if BaggageMiddleware was registered in Phase 3. Still perform all required OBO token registration/refresh and resolver wiring. The middleware handles\n",
-    "expectedCount": 1
-  },
-  {
-    "id": "skills.instrument-observability.SKILL.md#h8",
-    "path": "skills\\instrument-observability\\SKILL.md",
-    "find": "   - Inject `IExporterTokenCache<AgenticTokenStruct>` in the constructor (auto-registered by the distro — no `AddAgenticTracingExporter()` call needed).\n",
-    "replace": "   - Inject `IExporterTokenCache<AgenticTokenStruct>` in the constructor (explicitly registered in Phase 3 and read by that phase's exporter TokenResolver).\n",
+    "replace": "> **Skip only duplicate baggage setup in this phase** if BaggageMiddleware was registered in Phase 3. Still do the rest of the phase: resolve the exporting agent identity (.NET), add the per-turn `OBS_TOKENS.prefetch(...)` call (Python `obo` / `agentic-user`), and remove any delegated telemetry wiring. The middleware handles\n",
     "expectedCount": 1
   },
   {
@@ -442,48 +382,6 @@
     "expectedCount": 1
   },
   {
-    "id": "skills.instrument-observability.SKILL.md#h15",
-    "path": "skills\\instrument-observability\\SKILL.md",
-    "find": "    o.Agent365.Exporter.UseS2SEndpoint = true;  // ← Required for S2S agents\n    o.Agent365.Exporter.TokenResolver = async (agentId, tenantId) =>\n",
-    "replace": "    o.Agent365.UseS2SEndpoint = true;  // ← Required for S2S agents\n    o.Agent365.TokenResolver = async (agentId, tenantId) =>\n",
-    "expectedCount": 1
-  },
-  {
-    "id": "skills.instrument-observability.references.dotnet-observability.md#h1",
-    "path": "skills\\instrument-observability\\references\\dotnet-observability.md",
-    "find": "> - **UseS2SEndpoint:** The distro does NOT set `UseS2SEndpoint = true` on the internal `Agent365Exporter`. You MUST set `o.Agent365.Exporter.UseS2SEndpoint = true` in the `UseMicrosoftOpenTelemetry` options callback, or the exporter posts to `/observability/` (OBO path) instead of `/observabilityService/` (S2S path), causing HTTP 401.\n",
-    "replace": "> - **UseS2SEndpoint:** The distro does NOT set `UseS2SEndpoint = true` on the internal `Agent365Exporter`. You MUST set `o.Agent365.UseS2SEndpoint = true` in the `UseMicrosoftOpenTelemetry` options callback, or the exporter posts to `/observability/` (OBO path) instead of `/observabilityService/` (S2S path), causing HTTP 401.\n",
-    "expectedCount": 1
-  },
-  {
-    "id": "skills.instrument-observability.references.dotnet-observability.md#h2",
-    "path": "skills\\instrument-observability\\references\\dotnet-observability.md",
-    "find": "    // ⚠️ Required for S2S: distro does NOT set this automatically (still manual opt-in in 1.0.x GA — defaults to false)\n    o.Agent365.Exporter.UseS2SEndpoint = true;\n",
-    "replace": "    // ⚠️ Required for S2S: distro does NOT set this automatically (still manual opt-in in 1.0.x GA — defaults to false)\n    o.Agent365.UseS2SEndpoint = true;\n",
-    "expectedCount": 1
-  },
-  {
-    "id": "skills.instrument-observability.references.dotnet-observability.md#h3",
-    "path": "skills\\instrument-observability\\references\\dotnet-observability.md",
-    "find": "    // o.Instrumentation.EnableAzureSdkInstrumentation = false;\n\n    o.Agent365.Exporter.TokenResolver = async (agentId, tenantId) =>\n    {\n",
-    "replace": "    // o.Instrumentation.EnableAzureSdkInstrumentation = false;\n\n    o.Agent365.TokenResolver = async (agentId, tenantId) =>\n    {\n",
-    "expectedCount": 1
-  },
-  {
-    "id": "skills.instrument-observability.references.dotnet-observability.md#h4",
-    "path": "skills\\instrument-observability\\references\\dotnet-observability.md",
-    "find": "\nvar builder = WebApplication.CreateBuilder(args);\n\n// Microsoft OpenTelemetry distro — configures OTel pipeline + A365 exporter in one call.\n// For the OBO / agentic-user path the distro AUTO-REGISTERS\n// IExporterTokenCache<AgenticTokenStruct> in DI, so MyAgent can inject it without any\n// explicit AddAgenticTracingExporter() / AddA365Tracing() calls.\nbuilder.UseMicrosoftOpenTelemetry(o =>\n{\n",
-    "replace": "using Microsoft.Agents.A365.Observability.Hosting.Caching;\nusing Microsoft.Extensions.AI;\nusing Azure;\nusing Azure.AI.OpenAI;\n\nvar builder = WebApplication.CreateBuilder(args);\n\n// Microsoft OpenTelemetry distro — configures OTel pipeline + A365 exporter in one call.\n// The distro does not register the OBO cache, so register it and connect it to the resolver.\nbuilder.Services.AddSingleton<IExporterTokenCache<AgenticTokenStruct>, AgenticTokenCache>();\nIExporterTokenCache<AgenticTokenStruct>? tokenCache = null;\nbuilder.UseMicrosoftOpenTelemetry(o =>\n{\n    o.Agent365.TokenResolver = (agentId, tenantId) =>\n        tokenCache?.GetObservabilityToken(agentId, tenantId) ?? Task.FromResult<string?>(null);\n",
-    "expectedCount": 1
-  },
-  {
-    "id": "skills.instrument-observability.references.dotnet-observability.md#h5",
-    "path": "skills\\instrument-observability\\references\\dotnet-observability.md",
-    "find": "\n// Token caching is automatic — MyAgent calls `_agentTokenCache.RegisterObservability(...)`\n",
-    "replace": "tokenCache = app.Services.GetRequiredService<IExporterTokenCache<AgenticTokenStruct>>();\n\n// The message handler populates the shared cache via `_agentTokenCache.RegisterObservability(...)`\n",
-    "expectedCount": 1
-  },
-  {
     "id": "skills.instrument-observability.references.dotnet-observability.md#h6",
     "path": "skills\\instrument-observability\\references\\dotnet-observability.md",
     "find": "`EnableAgent365Exporter` must be `true` — the SDK defaults it to `false` when absent, so\n",
@@ -498,13 +396,6 @@
     "expectedCount": 1
   },
   {
-    "id": "skills.instrument-observability.references.dotnet-observability.md#h8",
-    "path": "skills\\instrument-observability\\references\\dotnet-observability.md",
-    "find": "| S2S: HTTP 401 on span export (correct token) | `UseS2SEndpoint` not set — exporter posts to `/observability/` instead of `/observabilityService/` | Set `o.Agent365.Exporter.UseS2SEndpoint = true` in `UseMicrosoftOpenTelemetry` options |\n",
-    "replace": "| S2S: HTTP 401 on span export (correct token) | `UseS2SEndpoint` not set — exporter posts to `/observability/` instead of `/observabilityService/` | Set `o.Agent365.UseS2SEndpoint = true` in `UseMicrosoftOpenTelemetry` options |\n",
-    "expectedCount": 1
-  },
-  {
     "id": "skills.instrument-observability.references.nodejs-observability.md#h1",
     "path": "skills\\instrument-observability\\references\\nodejs-observability.md",
     "find": "\n  const blueprintApp = new ConfidentialClientApplication({\n    auth: { clientId: blueprintClientId, authority, clientAssertion: msiToken.token },\n  });\n\n  const result = await blueprintApp.acquireTokenByClientCredential({\n    scopes: FMI_SCOPES,\n    azureRegion: undefined,\n    fmiPath: agentId,\n  } as any);\n  if (!result?.accessToken) throw new Error('FMI T1 via MSI failed');\n  return result.accessToken;\n",
@@ -514,29 +405,22 @@
   {
     "id": "skills.instrument-observability.references.nodejs-observability.md#h2",
     "path": "skills\\instrument-observability\\references\\nodejs-observability.md",
-    "find": "\n## Validate Locally\n\nSet `ENABLE_A365_OBSERVABILITY_EXPORTER=false` — spans go to the console only.\n\nFor richer local debug, opt into `enableConsoleExporters: true`:\n```typescript\nuseMicrosoftOpenTelemetry({\n  a365: { enabled: true, enableConsoleExporters: true, tokenResolver: ... },\n});\n```",
-    "replace": "\n## Validate Locally\n\nFor local console-only runs, set `ENABLE_A365_OBSERVABILITY_EXPORTER=false` and remove or set `a365.enableObservabilityExporter` to `false` in code. An explicit `true` option overrides a false environment value in 1.0.0. Preserve the user's local/export choice.\n\nFor richer local debug, opt into `enableConsoleExporters: true`:\n```typescript\nuseMicrosoftOpenTelemetry({\n  enableConsoleExporters: true,\n  a365: { enabled: true, enableObservabilityExporter: false },\n});\n```",
+    "find": "\n## Validate Locally\n\nSet `ENABLE_A365_OBSERVABILITY_EXPORTER=false` — spans go to the console only.\n\nFor richer local debug, opt into `enableConsoleExporters: true`:\n```typescript\nuseMicrosoftOpenTelemetry({\n  a365: { enabled: true, enableConsoleExporters: true, useS2SEndpoint: true, tokenResolver: ... },\n});\n```",
+    "replace": "\n## Validate Locally\n\nFor local console-only runs, set `ENABLE_A365_OBSERVABILITY_EXPORTER=false` and remove or set `a365.enableObservabilityExporter` to `false` in code. An explicit `true` option overrides a false environment value. Preserve the user's local/export choice.\n\nFor richer local debug, opt into `enableConsoleExporters: true`. It is a top-level option, not an `a365` option:\n```typescript\nuseMicrosoftOpenTelemetry({\n  enableConsoleExporters: true,\n  a365: { enabled: true, enableObservabilityExporter: false, useS2SEndpoint: true, tokenResolver: appTokenResolver },\n});\n```",
     "expectedCount": 1
   },
   {
     "id": "skills.make-a365-agent.SKILL.md#h1",
     "path": "skills\\make-a365-agent\\SKILL.md",
     "find": "\n# Make A365 Agent\n\n> **Trigger phrases** — any of these will activate this skill:\n> - \"provision this agent with agent 365\"\n> - \"register this agent\"",
-    "replace": "\n# Make A365 Agent\n\n> **maven-prod observability consent:** Running setup through `node .a365-kit/run-a365.mjs setup ...` with the same approved arguments catches this hand-off. If the CLI says the blueprint needs `maven-prod [Agent365.Observability.OtelWrite]` consent, follow the `grant-observability-access` add-on: `node .a365-kit/grant-observability.mjs --check` shows what is missing, then an administrator runs it with `--grant` and confirms. An access package is an optional alternative, in `.a365-kit/shared/observability-access-package.md`. A CLI exit 0 is not completed consent: re-run `--check` until every line reads granted.\n\n> **Blueprint owned by an IAM team:** If the organisation's IAM team must create the blueprint and its permissions, do not run `a365 setup all`, `a365 setup blueprint` or `a365 setup permissions`. Follow the `iam-provisioning` add-on instead: `node .a365-kit/iam-provisioning.mjs --plan` prints the requests for that team, and `--use-handoff` points this project at the blueprint they create.\n\n> **Kit runtime corrections:** Before commands or code edits, read `.a365-kit/shared/local-runtime-lessons.md`. Its verified identity, authentication, transport and verification corrections supersede conflicting older snippets below. Preserve the existing framework and explicit user choices.\n\n> **Trigger phrases** — any of these will activate this skill:\n> - \"provision this agent with agent 365\"\n> - \"register this agent\"",
+    "replace": "\n# Make A365 Agent\n\n> **Observability permission:** Agent 365 telemetry is exported over the S2S route with a token issued to the agent itself. A registered blueprint agent or AI Teammate needs no `Agent365.Observability.OtelWrite` permission and no admin consent, so a `maven-prod` consent message from an older `a365` CLI is not a blocker. If span export returns 403, first make sure the agent is registered: `a365 setup all --agent-registration-only`. Only if it still returns 403 `insufficient_scope`, follow the `grant-observability-access` add-on.\n\n> **Blueprint owned by an IAM team:** If the organisation's IAM team must create the blueprint and its permissions, do not run `a365 setup all`, `a365 setup blueprint` or `a365 setup permissions`. Follow the `iam-provisioning` add-on instead: `node .a365-kit/iam-provisioning.mjs --plan` prints the requests for that team, and `--use-handoff` points this project at the blueprint they create.\n\n> **Kit runtime corrections:** Before commands or code edits, read `.a365-kit/shared/local-runtime-lessons.md`. Its verified identity, authentication, transport and verification corrections supersede conflicting older snippets below. Preserve the existing framework and explicit user choices.\n\n> **Trigger phrases** — any of these will activate this skill:\n> - \"provision this agent with agent 365\"\n> - \"register this agent\"",
     "expectedCount": 1
   },
   {
     "id": "skills.make-ai-teammate.SKILL.md#h2",
     "path": "skills\\make-ai-teammate\\SKILL.md",
     "find": "\n> **Trigger phrases** — any of these will activate this skill:\n> - \"make this agent an ai teammate\"\n",
-    "replace": "\n> **maven-prod observability consent:** Running setup through `node .a365-kit/run-a365.mjs setup ...` with the same approved arguments catches this hand-off. If the CLI says the blueprint needs `maven-prod [Agent365.Observability.OtelWrite]` consent, follow the `grant-observability-access` add-on: `node .a365-kit/grant-observability.mjs --check` shows what is missing, then an administrator runs it with `--grant` and confirms. An access package is an optional alternative, in `.a365-kit/shared/observability-access-package.md`. A CLI exit 0 is not completed consent: re-run `--check` until every line reads granted.\n\n> **Blueprint owned by an IAM team:** If the organisation's IAM team must create the blueprint and its permissions, do not run `a365 setup all`, `a365 setup blueprint` or `a365 setup permissions`. Follow the `iam-provisioning` add-on instead: `node .a365-kit/iam-provisioning.mjs --plan` prints the requests for that team, and `--use-handoff` points this project at the blueprint they create.\n\n> **Kit runtime corrections:** Before commands or code edits, read `.a365-kit/shared/local-runtime-lessons.md`. Its verified identity, authentication, transport and verification corrections supersede conflicting older snippets below. Preserve the existing framework and explicit user choices.\n\n> **Trigger phrases** — any of these will activate this skill:\n> - \"make this agent an ai teammate\"\n",
-    "expectedCount": 1
-  },
-  {
-    "id": "skills.make-ai-teammate.SKILL.md#h7",
-    "path": "skills\\make-ai-teammate\\SKILL.md",
-    "find": "  - `obs_token`   = OBO: distro auto-registers `IExporterTokenCache<AgenticTokenStruct>` so accept `UseMicrosoftOpenTelemetry` itself; S2S: `ObservabilityTokenService` / `AddAgent365Observability`\n",
-    "replace": "   - `obs_token` = OBO: `TokenResolver` plus explicit shared-cache wiring (`IExporterTokenCache<AgenticTokenStruct>`), or an existing verified custom resolver; S2S: `ObservabilityTokenService` / `AddAgent365Observability`\n",
+    "replace": "\n> **Observability permission:** Agent 365 telemetry is exported over the S2S route with a token issued to the agent itself. A registered blueprint agent or AI Teammate needs no `Agent365.Observability.OtelWrite` permission and no admin consent, so a `maven-prod` consent message from an older `a365` CLI is not a blocker. If span export returns 403, first make sure the agent is registered: `a365 setup all --agent-registration-only`. Only if it still returns 403 `insufficient_scope`, follow the `grant-observability-access` add-on.\n\n> **Blueprint owned by an IAM team:** If the organisation's IAM team must create the blueprint and its permissions, do not run `a365 setup all`, `a365 setup blueprint` or `a365 setup permissions`. Follow the `iam-provisioning` add-on instead: `node .a365-kit/iam-provisioning.mjs --plan` prints the requests for that team, and `--use-handoff` points this project at the blueprint they create.\n\n> **Kit runtime corrections:** Before commands or code edits, read `.a365-kit/shared/local-runtime-lessons.md`. Its verified identity, authentication, transport and verification corrections supersede conflicting older snippets below. Preserve the existing framework and explicit user choices.\n\n> **Trigger phrases** — any of these will activate this skill:\n> - \"make this agent an ai teammate\"\n",
     "expectedCount": 1
   },
   {
@@ -652,41 +536,6 @@
     "expectedCount": 1
   },
   {
-    "id": "skills.instrument-observability.SKILL.md#k1",
-    "path": "skills\\instrument-observability\\SKILL.md",
-    "find": "With the **`Microsoft.OpenTelemetry` distro** the cache is auto-registered by `UseMicrosoftOpenTelemetry(...)` (Phase 3).",
-    "replace": "With the **`Microsoft.OpenTelemetry` distro** the cache is registered explicitly in Phase 3 (`AddSingleton<IExporterTokenCache<AgenticTokenStruct>, AgenticTokenCache>()`); `UseMicrosoftOpenTelemetry(...)` does not register it.",
-    "expectedCount": 1
-  },
-  {
-    "id": "skills.instrument-observability.SKILL.md#k2",
-    "path": "skills\\instrument-observability\\SKILL.md",
-    "find": "1. The distro's `builder.UseMicrosoftOpenTelemetry(...)` call (Phase 3) **auto-registers `IExporterTokenCache<AgenticTokenStruct>`** in DI — no separate `AddAgenticTracingExporter()` call is needed.",
-    "replace": "1. Phase 3 registers `IExporterTokenCache<AgenticTokenStruct>` explicitly with `builder.Services.AddSingleton<IExporterTokenCache<AgenticTokenStruct>, AgenticTokenCache>()` and points `o.Agent365.TokenResolver` at the same instance. `builder.UseMicrosoftOpenTelemetry(...)` alone does not register it (checked against `Microsoft.OpenTelemetry` 1.0.3 and 1.0.7).",
-    "expectedCount": 1
-  },
-  {
-    "id": "skills.make-ai-teammate.references.dotnet-ai-teammate.md#k1",
-    "path": "skills\\make-ai-teammate\\references\\dotnet-ai-teammate.md",
-    "find": "        // Auto-registered by the Microsoft.OpenTelemetry distro. Held here so the",
-    "replace": "        // Registered by instrument-observability (Phase 3, AgenticTokenCache). Held here so the",
-    "expectedCount": 1
-  },
-  {
-    "id": "skills.make-ai-teammate.references.dotnet-ai-teammate.md#k2",
-    "path": "skills\\make-ai-teammate\\references\\dotnet-ai-teammate.md",
-    "find": "            // Auto-registered by the Microsoft.OpenTelemetry distro — used by instrument-observability",
-    "replace": "            // Registered by instrument-observability (Phase 3), which uses it",
-    "expectedCount": 1
-  },
-  {
-    "id": "copilot-instructions.md#k1",
-    "path": "copilot-instructions.md",
-    "find": "to `AgenticTokenCacheInstance.RefreshObservabilityToken`.",
-    "replace": "to `AgenticTokenCacheInstance.refreshObservabilityToken`.",
-    "expectedCount": 1
-  },
-  {
     "id": "skills.purview-dlp-integration.SKILL.md#k1",
     "path": "skills\\purview-dlp-integration\\SKILL.md",
     "find": "> - \"add Purview blocking to my Node.js / Python / .NET agent\"\n",
@@ -794,8 +643,8 @@
   {
     "id": "skills.make-ai-teammate.references.python-ai-teammate.md#r2",
     "path": "skills\\make-ai-teammate\\references\\python-ai-teammate.md",
-    "find": "        self._adapter = CloudAdapter(connection_manager=connection_manager)\n        self._setup_handlers()\n",
-    "replace": "        self._adapter = CloudAdapter(connection_manager=connection_manager)\n        # The SDK's default hook sends the raw exception text to the user.\n        self._adapter.on_turn_error = send_turn_error\n        self._setup_handlers()\n",
+    "find": "        self._adapter = CloudAdapter(connection_manager=self.connection_manager)\n        self._setup_handlers()\n",
+    "replace": "        self._adapter = CloudAdapter(connection_manager=self.connection_manager)\n        # The SDK's default hook sends the raw exception text to the user.\n        self._adapter.on_turn_error = send_turn_error\n        self._setup_handlers()\n",
     "expectedCount": 1
   },
   {

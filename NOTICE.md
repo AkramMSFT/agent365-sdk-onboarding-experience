@@ -26,6 +26,8 @@ Every build ships Microsoft's licence as `.a365-kit/LICENSE-agent365-skills`, th
 
 The goal is a faithful repackage. Sections 1 to 7 are packaging changes: they exist because the upstream files assume a plugin install, which is false in a drop-in install. Sections 8 onward correct defects, and each names the failure it prevents. All are applied mechanically by `build/Build-Kit.ps1` and `build/upstream-fixups.json`, and each asserts upstream's exact text, so an upstream rewording fails the build instead of shipping a stale patch.
 
+From kit 0.3.0 the kit bundles `agent365-skills` v1.1.0, which exports telemetry over the S2S route with an app-only token in every auth mode and no longer uses the delegated token caches. Where Microsoft now fixes a defect itself, or removed the text a fix-up patched, the fix-up was retired, and the section below says so.
+
 ### 1. `${CLAUDE_PLUGIN_ROOT}` path tokens
 
 `${CLAUDE_PLUGIN_ROOT}` is set by the host only when skills load as a plugin. In a drop-in install it is unset, so every path built from it resolves to nothing.
@@ -178,6 +180,8 @@ Leaving the captured loop unset is the one remaining way to get no telemetry, an
 
 Found 2026-09-04 on a live Python OBO agent: the agent answered normally in Teams while every export was rejected. Verified fixed against the same tenant: `HTTP 200`, three spans, all sinks accepting. Reported upstream.
 
+**Retired in kit 0.3.0.** Upstream v1.1.0 replaced the delegated cache with an app-only resolver whose synchronous `resolve` reads a cache that an awaited per-turn `prefetch` fills, which removes the defect.
+
 
 ### 12. `instrument-observability`: the Node.js OBO path
 
@@ -198,6 +202,8 @@ The kit adds two validator checks for the OBO path: a `tokenResolver` reading th
 
 Found 2026-09-04 while confirming whether the section 11 fix left Node.js exposed. Reported upstream.
 
+**Retired in kit 0.3.0.** Upstream v1.1.0 no longer uses the delegated cache for telemetry, and its validator now rejects a `refreshObservabilityToken` call, so both checks were removed.
+
 
 ### 13. `validate-instrument-observability.js`: the .NET branch
 
@@ -217,6 +223,8 @@ What was missing was verification. The validator's .NET branch checked only that
 Both checks added. The exporter check requires `true` only in the root `appsettings.json`, matched by exact file name; `appsettings.Development.json` is *meant* to be `false` (invariant 3 says so) and is excluded. Verified across four states: exporter false, exporter true, a `false` Development file beside a `true` root, and a missing `RegisterObservability`.
 
 Found 2026-09-04 while checking whether sections 11 and 12 left .NET exposed.
+
+**Changed in kit 0.3.0.** The exporter-value check stays. The `RegisterObservability` check was removed, because upstream v1.1.0 forbids per-turn delegated registration.
 
 ---
 
@@ -257,13 +265,15 @@ An audit of the bundled skills against the released SDKs found instructions and 
 | Local testing | The `-c emulator` flag was described as bypassing server authentication, and ports were assumed per language | The flag selects the client channel only; the actual listening port is inspected; a health check must return 200 first |
 | Exporter checks | Environment-only checks ignored explicit code options; Node's `enableConsoleExporters` belongs at the top level, not inside `a365`; .NET's explicit `o.Exporters` selection overrides the legacy root flag | Code and environment are both read; console-only intent is recorded as `observabilityExportMode` and validated without demanding a remote token |
 
+From kit 0.3.0 the .NET observability row is retired: upstream v1.1.0 adopted the `o.Agent365.*` property path and an app-only token resolver, and no longer injects `IExporterTokenCache<AgenticTokenStruct>`.
+
 What this repository does **not** carry from that audit: the pinned Python Agents 1.6 profile and the rule that only that profile is generated for Python AI Teammates. Those are a policy about which frameworks to support, not defects, so they stay out of Microsoft's text. The profile ships as the runnable `examples/python-teammate` and as kit-authored guidance in `shared/local-runtime-lessons.md`, which the skills point to.
 
-### 19. Guarded setup and the observability access-package hand-off
+### 19. Guarded setup and the observability permission
 
-When `a365 setup` reports that the blueprint needs consent for `maven-prod [Agent365.Observability.OtelWrite]`, the CLI can still exit zero, and an assistant reading only the exit code reports setup as complete. The kit-authored `run-a365.mjs` forwards approved setup commands to the installed CLI, recognises that message even in coloured or chunked output, prints the administrator steps from `shared/observability-access-package.md`, and exits 2 so automation cannot mistake the hand-off for success. It does not sign in, retry, create packages or grant anything. The recovery itself is an Entra access package with the exact resource role, an initial policy, and an assignment to the blueprint that reaches **Delivered**; approval alone is not enough.
+`a365 setup` used to ask an administrator to consent to `maven-prod [Agent365.Observability.OtelWrite]` and still exit zero, so an assistant reading only the exit code reported setup as complete. The kit-authored `run-a365.mjs` forwards approved setup commands to the installed CLI and recognises that message even in coloured or chunked output. Until kit 0.2.13 it then exited 2 and printed the grant steps.
 
-From kit 0.2.3 the hand-off offers a direct grant first: `grant-observability.mjs` makes the same Microsoft Graph calls `a365 setup all` makes for a Global Administrator, after an administrator signs in and confirms. The access package stays as the alternative for tenants that want approvals and expiry.
+From kit 0.3.0 it keeps the CLI's exit code and prints a note instead. a365 CLI 2.0 stopped asking for the permission: a registered agent exports over the S2S route with an app-only token, and the CLI now exits 1 when agent registration fails. `grant-observability.mjs` is now a fallback for export still refused with 403 `insufficient_scope`: by default it grants the application role on the blueprint, which is Microsoft's documented fallback, and grants the delegated consent only when asked with `--delegated`. The access package in `shared/observability-access-package.md` remains an alternative for tenants that want approvals and expiry.
 
 Sections 14 to 19 are the work of Gerard Salvador López, contributed in September 2026 with offline regression fixtures for each change.
 
@@ -276,6 +286,8 @@ The kit adds short pointers to its own material in a few places, and nowhere els
 - Seven `SKILL.md` files and `copilot-instructions.md` open with a **Kit runtime corrections** note that tells the CLI to read `.a365-kit/shared/local-runtime-lessons.md` first.
 - `test-local` sends hosts that keep `/api/messages` authenticated, which includes every blueprint host, to the `test-local-channel` add-on instead of disabling authentication.
 - `purview-dlp-integration` tells the CLI to read `.a365-kit/shared/purview-kit-notes.md` before its Step 2.
+- `a365-setup`, `make-a365-agent`, `make-ai-teammate`, `instrument-observability` and `copilot-instructions.md` say that a registered agent needs no `Agent365.Observability.OtelWrite` permission, and when the `grant-observability-access` add-on still applies.
+- `a365-setup` checks the CLI's sign-in app with `a365 setup requirements` instead of an open-ended validation that led assistants to improvise Microsoft Graph queries.
 - `a365-setup`, `make-a365-agent`, `make-ai-teammate` and `copilot-instructions.md` tell the CLI not to run `a365 setup` when a separate IAM team must create the blueprint, and send it to the `iam-provisioning` add-on.
 - `copilot-instructions.md` ends with a generated **Kit add-ons** section, because GitHub Copilot reads that file and not the skill folders.
 
@@ -315,7 +327,7 @@ Everything under `.a365-kit/addons/` (and its copies in `.claude/skills/` and `.
 | `a365-kit` | Kit maintenance from inside the CLI: prerequisite check, versions, in-place update, and choosing the update source (public release or an internal mirror). Thin wrapper over the launchers. | Kit-authored. |
 | `add-lab-tools` | Local in-process utility tools an agent otherwise lacks: web fetch / page summarise, encoders/decoders, hashing, text transforms. Dual-use (the web fetch is egress + prompt-injection surface); opt-in and clearly labelled. | Python verified live on a hosted agent (2026-09-04); Node.js and .NET are faithful ports awaiting a run. |
 | `add-mcp-server` | Connects the agent to any external / community MCP server (filesystem, git, GitHub, Postgres, web fetch, Slack, Playwright, …) beyond Microsoft's Work IQ set. Governance boundary: external servers are NOT registered in Agent 365 or gated by Entra; opt-in, clearly labelled, paired with DLP guidance. | Python wiring pattern API-verified on the live SDK (`MCPServerStdio`/`StreamableHttp`). From 0.2.11 a server that fails to start is logged and skipped instead of stopping the others: the Python startup code was run against openai-agents 0.20.0, and the .NET reference was compiled and run against ModelContextProtocol 1.4.1, each with healthy, refusing and missing servers side by side. Node.js is a faithful port awaiting a run. |
-| `grant-observability-access` | `a365 setup all` grants `Agent365.Observability.OtelWrite` only when a Global Administrator runs it, and otherwise prints a hand-off. Checks the delegated consent and the application roles read-only, then grants what is missing after an administrator signs in to `az` and confirms. Java, Go and Rust exporters sign in as the blueprint, so the blueprint can be included. | Mirrors the CLI 1.1.221 grant logic: the consent scope, the role name and the fallback PowerShell come from its source. Offline tests cover every Graph call. A grant followed by a read-only check completed against a live tenant on 2026-09-24. |
+| `grant-observability-access` | A registered agent exporting over the S2S route needs no observability permission. When export is still refused with 403 `insufficient_scope`, checks and grants the application role `Agent365.Observability.OtelWrite` on the blueprint, Microsoft's documented fallback, after an administrator signs in to `az` and confirms. It covers an unregistered agent identity with `--principals identity`, and an agent that kept the delegated route with `--delegated`. | Mirrors the Graph calls of the a365 CLI 1.1 grant logic. Offline tests cover every Graph call. A grant followed by a read-only check completed against a live tenant on 2026-09-24. |
 | `iam-provisioning` | `a365 setup all` needs one person who can create the blueprint, consent to permissions and build the agent. Organisations that keep identity work with an IAM team cannot use it. Prints the Microsoft Graph requests for the IAM team, checks the result read-only and writes a hand-off file of identifiers. A GitHub workflow then signs in as the blueprint through a federated credential, with no secret, and creates the agent identity. | Endpoints and request bodies taken from the Microsoft Graph reference. Offline tests cover the plan, every check outcome, the hand-off and the pipeline calls. The read-only check ran against a live tenant on 2026-10-12. On 2026-10-13 the pipeline ran live in GitHub Actions with `--dry-run`: it signed in through a federated credential with no secret and found an existing agent identity. Creating an identity has not yet run against a tenant. |
 | `test-local-channel` | Microsoft's `test-local` is written throughout for the AI Teammate path, so a blueprint agent had no local test route at all: its host rejects every unauthenticated request, which is deliberate. Adds a dev channel on its own loopback-bound port, off unless `A365_DEV_CHANNEL=true`, leaving `/api/messages` fully authenticated. | Python module run and verified: with the flag unset the port refuses connections; with it set, `/dev/health` returns 200, `/dev/chat` answers without a token, a request carrying `X-Forwarded-For` is refused 403, the socket is bound to 127.0.0.1 rather than the wildcard, and the production endpoint still returns 401. Node.js and .NET are faithful ports awaiting a run. |
 | `add-java-agent` | Microsoft ships no Java SDK, so a Java agent can be registered and published but has no host, no inbound token validation and no way to export telemetry. Adds all three. Registration and the portal steps are language-agnostic and stay with the Microsoft skills. | Compiled on JDK 21 and run: health 200, anonymous POST 401, forged bearer 401, GET 405. The OTLP encoder was matched field by field against the Python SDK's output. Dry-run end to end through GitHub Copilot CLI on a fresh Maven project: the CLI found the skill, wrote the five classes, wired them to the project's own agent class rather than a stub, added both dependencies, compiled, and reproduced the non-standard wire format correctly. Not yet exercised against a tenant from Java, because a real inbound activity and Connector reply need a published agent. |

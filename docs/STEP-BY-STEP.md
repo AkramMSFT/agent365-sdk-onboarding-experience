@@ -53,9 +53,9 @@ It writes config and code, then reaches `a365 setup all`. **This is the first "l
 3. Paste it into a second normal terminal in the same folder. Answer its prompts and complete the sign-in pop-up.
 4. Back in the CLI, say: *`a365 setup all` completed in a separate terminal. Read `a365.generated.config.json` and continue.*
 
-If the setup output says the blueprint needs consent for `maven-prod [Agent365.Observability.OtelWrite]`, say *Grant observability access to this agent.* An administrator then runs the grant it prints, signs in and confirms.
+Telemetry needs no extra permission: a registered agent exports over the S2S route with a token issued to itself. If an older CLI prints a `maven-prod` consent message, it is not a blocker. If span export later returns 403, run `a365 setup all --agent-registration-only`; only if it still returns 403, say *Grant observability access to this agent.*
 
-Optionally, in step 3, prefix the command with `node .a365-kit/run-a365.mjs` (for example `node .a365-kit/run-a365.mjs setup all …`). It runs the same CLI and sign-in, and exits with code 2 and the administrator steps if the blueprint still needs observability consent.
+Optionally, in step 3, prefix the command with `node .a365-kit/run-a365.mjs` (for example `node .a365-kit/run-a365.mjs setup all …`). It runs the same CLI and sign-in and keeps its exit code.
 
 It finishes the code (observability, and WorkIQ if chosen) and stops. Two checks before you call Stage 1 done:
 

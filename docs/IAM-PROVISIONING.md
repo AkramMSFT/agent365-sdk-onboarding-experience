@@ -17,7 +17,8 @@ The kit's tools use only documented Microsoft Graph endpoints.
 | Readiness check | IAM team | Global Reader | Once per blueprint |
 | Project configuration, the workflow and its variables | Engineering | None in Entra; admin access to the GitHub repository | Once per project |
 | Agent identity | Engineering's pipeline | None: it signs in as the blueprint | Every agent |
-| Observability application role, only when needed | An administrator, at engineering's request | Application Administrator | Rarely |
+| Registration of each new agent identity with Agent 365 | Engineering | Agent ID Developer (to be confirmed in a live run) | Every agent |
+| Observability application role, only if export is still refused | An administrator, at engineering's request | Application Administrator | Rarely |
 | Observability, Work IQ tools and hosting code | Engineering | None in Entra | Every agent |
 | Package upload and activation | Microsoft 365 administrator | AI Administrator | Every agent |
 
@@ -94,9 +95,11 @@ The check also warns about things that work but weaken the model, such as a clie
    node .a365-kit/iam-provisioning.mjs --use-handoff a365.handoff.json --identity <agent identity id>
    ```
 
-7. **Carry on with the agent.** In your CLI, ask *Onboard this agent with separation of duties.* The CLI follows the add-on: it adds observability, Work IQ tools and hosting as usual, but never runs `a365 setup`. Where another skill would, it writes the request for the IAM team instead, such as a messaging endpoint to register or a new scope to consent.
+7. **Register the identity with Agent 365.** An Entra agent identity alone is not an Agent 365 agent, and telemetry from an unregistered identity is refused. In the project, run `a365 setup all --agent-registration-only`. It registers the agent and changes no permission, so it is the one `a365 setup` command this path uses.
 
-8. **If telemetry is rejected, request the observability role.** If the agent's spans are rejected with 401 or 403, run `node .a365-kit/grant-observability.mjs --check` in the project and send the `--grant` command it prints to an Application Administrator. The pipeline cannot assign roles.
+8. **Carry on with the agent.** In your CLI, ask *Onboard this agent with separation of duties.* The CLI follows the add-on: it adds observability, Work IQ tools and hosting as usual, but never runs `a365 setup`. Where another skill would, it writes the request for the IAM team instead, such as a messaging endpoint to register or a new scope to consent.
+
+9. **If telemetry is still rejected, request the observability role.** Telemetry needs no permission once the agent is registered. If export still returns 403 `insufficient_scope`, run `node .a365-kit/grant-observability.mjs --check` in the project and send the `--grant` command it prints to an Application Administrator. The pipeline cannot assign roles.
 
 ## Common errors
 

@@ -2,17 +2,15 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { StringDecoder } from 'node:string_decoder';
-import {
-  ADMIN_ACTION_EXIT_CODE, createConsentDetector, observabilityConsentGuidance
-} from './lib/observability-consent.mjs';
+import { createConsentDetector, observabilityConsentGuidance } from './lib/observability-consent.mjs';
 
 const help = [
   'Usage: node .a365-kit/run-a365.mjs setup <subcommand> [a365 options]',
   'Forwards setup arguments and output to the installed a365 CLI; stdin is inherited.',
-  'The maven-prod OtelWrite admin handoff prints the grant command and the access-package alternative.',
-  'A nonzero CLI exit code is preserved. If the CLI exits 0 with that handoff, this runner exits 2 (admin action pending).',
+  'The CLI exit code is preserved. a365 CLI 2.0 and later exit 1 when agent registration fails.',
+  'An older CLI that asks for maven-prod OtelWrite consent gets a note on why it is not a blocker.',
   'No tenant operation is retried and no generated/local files are changed by this runner.',
-  'Use --explain-observability-consent to print the recovery steps without running a365.',
+  'Use --explain-observability-consent to print that note without running a365.',
   'The runner pipes CLI output for detection; CLI behavior that depends on a TTY may differ.'
 ].join('\n') + '\n';
 
@@ -65,7 +63,7 @@ export async function runA365(args, { start = spawn, stdout = process.stdout, st
       } else if (typeof code !== 'number') {
         stderr.write('a365 setup ended without an exit status; setup is not confirmed complete.\n');
         resolve(1);
-      } else resolve(code === 0 && detector.pending ? ADMIN_ACTION_EXIT_CODE : code);
+      } else resolve(code);
     });
   });
 }

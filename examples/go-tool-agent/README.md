@@ -50,4 +50,4 @@ automated. Do not switch this project to another framework silently.
 
 If you export telemetry with the blueprint's client id and secret, the blueprint needs the
 `Agent365.Observability.OtelWrite` application role, which some tenants show as "maven-prod".
-Ask your CLI: *Grant observability access to this agent.* and include the blueprint.
+Ask your CLI: *Grant observability access to this agent.* It grants the role on the blueprint.

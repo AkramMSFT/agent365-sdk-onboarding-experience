@@ -27,7 +27,7 @@ hooks:
     - type: prompt
       prompt: |
         Before ending, verify ALL of the following:
-        1. All required system prerequisites were checked: .NET SDK 8+, a365 CLI, PowerShell 7+, Azure CLI, Az PowerShell module, Git, and language-specific tools (Node.js/npm or Python/uv as applicable).
+        1. All required system prerequisites were checked: .NET SDK 10+, a365 CLI, PowerShell 7+, Azure CLI, Az PowerShell module, Git, and language-specific tools (Node.js/npm or Python/uv as applicable).
         2. a365 CLI is installed and confirmed with a365 -h.
         3. Azure CLI login was validated using az login --allow-no-subscriptions; az account show confirmed correct account and tenant.
         4. Capabilities were selected first; authMode (obo/s2s) was then collected only for non-AI Teammate agents and written to .a365-workspace-detection.local.json (authMode="agentic-user" for AI Teammate — agent's own M365 identity, not the caller's token).
@@ -39,7 +39,7 @@ hooks:
 
 # Agent 365 CLI Setup
 
-> **maven-prod observability consent:** Running setup through `node .a365-kit/run-a365.mjs setup ...` with the same approved arguments catches this hand-off. If the CLI says the blueprint needs `maven-prod [Agent365.Observability.OtelWrite]` consent, follow the `grant-observability-access` add-on: `node .a365-kit/grant-observability.mjs --check` shows what is missing, then an administrator runs it with `--grant` and confirms. An access package is an optional alternative, in `.a365-kit/shared/observability-access-package.md`. A CLI exit 0 is not completed consent: re-run `--check` until every line reads granted.
+> **Observability permission:** Agent 365 telemetry is exported over the S2S route with a token issued to the agent itself. A registered blueprint agent or AI Teammate needs no `Agent365.Observability.OtelWrite` permission and no admin consent, so a `maven-prod` consent message from an older `a365` CLI is not a blocker. If span export returns 403, first make sure the agent is registered: `a365 setup all --agent-registration-only`. Only if it still returns 403 `insufficient_scope`, follow the `grant-observability-access` add-on.
 
 > **Blueprint owned by an IAM team:** If the organisation's IAM team must create the blueprint and its permissions, do not run `a365 setup all`, `a365 setup blueprint` or `a365 setup permissions`. Follow the `iam-provisioning` add-on instead: `node .a365-kit/iam-provisioning.mjs --plan` prints the requests for that team, and `--use-handoff` points this project at the blueprint they create.
 
@@ -350,22 +350,22 @@ Present the results to the user as a summary table showing ✅ (found / version 
 
 ---
 
-### 1.1 — .NET SDK 8+
+### 1.1 — .NET SDK 10+
 
 **Required by:** a365 CLI install, all .NET agent builds.
 
-> **Skip this section if the quick scan showed ✅ for .NET SDK at 8.0 or above.**
+> **Skip this section if the quick scan showed ✅ for .NET SDK at 10.0 or above.**
 
 ```bash
 dotnet --version
 dotnet --list-sdks
 ```
 
-If missing or below 8.0:
+If missing or below 10.0:
 
-> "**.NET SDK 8.0 or later** is required. Install it now?"
+> "**.NET SDK 10.0 or later** is required. Install it now?"
 >
-> - **Windows:** `winget install Microsoft.DotNet.SDK.8`
+> - **Windows:** `winget install Microsoft.DotNet.SDK.10`
 > - **macOS:** `brew install --cask dotnet-sdk` or download from https://dotnet.microsoft.com/download
 > - **Linux:** follow https://learn.microsoft.com/en-us/dotnet/core/install/linux
 
@@ -595,7 +595,7 @@ If `uv` is missing:
 dotnet --list-sdks
 ```
 
-Confirm at least one SDK entry at 8.0 or above is listed.
+Confirm at least one SDK entry at 10.0 or above is listed.
 
 ---
 
@@ -708,13 +708,13 @@ The CLI resolves the client app automatically by the well-known display name **"
 
 If the CLI reports that "Agent 365 CLI" cannot be found, inform the user that an admin must register an Entra app with that exact display name and grant admin consent, then retry.
 
-To validate the app and check consent status before running setup:
+To validate the app and its consent before running setup, run the CLI's own check:
 
 ```bash
-a365 query-entra --help
+a365 setup requirements
 ```
 
-This surfaces scope grants, permission status, and consent state — useful for diagnosing `Authorization_RequestDenied` errors before they block `setup all`.
+`Client App Configuration` must read `Pass`. Recent CLI versions use Microsoft's managed client app when the tenant has it, so a tenant without an app named "Agent 365 CLI" can still pass. Do not inspect the app registration with `az rest`, `az ad` or Microsoft Graph queries: `a365 setup requirements` checks the app, its permissions and its consent, and names what is missing.
 
 > **STOP AND CONFIRM before leaving Step 2:**
 > - Azure CLI login confirmed with correct account and tenant

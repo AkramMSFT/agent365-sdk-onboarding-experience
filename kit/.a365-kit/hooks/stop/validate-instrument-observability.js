@@ -31,6 +31,398 @@ const issues = [];
 const workspaceDetection = readJson(path.join(cwd, '.a365-workspace-detection.local.json')) || {};
 const authMode = (workspaceDetection.authMode || '').toLowerCase();
 
+function read(filePath) {
+  try { return fs.readFileSync(filePath, 'utf8'); } catch { return ''; }
+}
+
+function anyFileMatches(files, regex) {
+  return files.some(f => regex.test(read(f)));
+}
+
+// Distro-call checks shared verbatim by both stop hooks and the standalone scanner. An option counts
+// only where the SDK reads it: in the `a365` options object passed to useMicrosoftOpenTelemetry
+// (Node.js), as a keyword argument of use_microsoft_opentelemetry (Python), or on `.Agent365` in the
+// UseMicrosoftOpenTelemetry options callback (.NET). A variable is followed one level to its
+// initializer in the same file. Comments are ignored, so a commented-out option, an unused import, or
+// an unrelated object does not count. Unresolvable options are treated as unwired; there is no
+// whole-file fallback.
+const DISTRO_CALLS = {
+  node: { call: 'useMicrosoftOpenTelemetry', comments: /\/\*[\s\S]*?\*\/|(^|[\s,{;(])\/\/[^\n]*/gm },
+  python: { call: 'use_microsoft_opentelemetry', comments: /(^|\s)#[^\n]*/gm },
+  dotnet: { call: 'UseMicrosoftOpenTelemetry', comments: /\/\*[\s\S]*?\*\/|(^|[\s,{;(])\/\/[^\n]*/gm },
+};
+
+const TOKEN_RESOLVER_OPTION = {
+  node: /[{,]\s*tokenResolver\s*(?=[,}])|\btokenResolver\s*:/,
+  python: /\ba365_(?:contextual_)?token_resolver\s*=(?!=)|['"]a365_(?:contextual_)?token_resolver['"]\s*:/,
+  dotnet: /\.\s*Agent365\s*\.\s*(?:Exporter\s*\.\s*)?(?:Contextual)?TokenResolver\s*=(?!=)/,
+};
+
+const S2S_ROUTE_OPTION = {
+  node: /\buseS2SEndpoint\s*:\s*true\b/,
+  python: /\ba365_use_s2s_endpoint\s*=\s*True\b|['"]a365_use_s2s_endpoint['"]\s*:\s*True\b/,
+  dotnet: /\.\s*Agent365\s*\.\s*(?:Exporter\s*\.\s*)?UseS2SEndpoint\s*=\s*true\b/,
+};
+
+function stripComments(content, language) {
+  return content.replace(DISTRO_CALLS[language].comments, '$1');
+}
+
+// Returns the text from the bracket at `open` through its matching close bracket.
+function bracketBlock(content, open) {
+  const close = { '(': ')', '{': '}', '[': ']' }[content[open]];
+  let depth = 0;
+  for (let i = open; close && i < content.length; i++) {
+    if (content[i] === content[open]) depth++;
+    else if (content[i] === close && --depth === 0) return content.slice(open, i + 1);
+  }
+  return '';
+}
+
+// Returns the parenthesized arguments of every `name(...)` call in `content`.
+function callArguments(content, name) {
+  const calls = [];
+  for (let index = content.indexOf(`${name}(`); index !== -1; index = content.indexOf(`${name}(`, index + 1)) {
+    calls.push(bracketBlock(content, index + name.length));
+  }
+  return calls;
+}
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// The `{...}` or `(...)` initializers assigned to `name` in `content`.
+function initializerBlocks(content, name) {
+  const initializer = new RegExp(`(?:^|[^\\w$])${escapeRegExp(name)}\\s*(?::[^=\\n]*)?=\\s*(?:dict\\s*)?([({])`, 'gm');
+  const blocks = [];
+  for (let m = initializer.exec(content); m; m = initializer.exec(content)) {
+    blocks.push(bracketBlock(content, m.index + m[0].length - 1));
+  }
+  return blocks;
+}
+
+// Initializers of the variables `text` references, plus Python `name["key"] = value` entries.
+function referencedInitializers(content, text, language) {
+  const blocks = [];
+  for (const name of new Set(text.match(/[A-Za-z_$][\w$]*/g) || [])) {
+    blocks.push(...initializerBlocks(content, name));
+    if (language === 'python') {
+      const keyAssignment = new RegExp(`\\b${escapeRegExp(name)}\\s*\\[\\s*(['"][^'"\\n]+['"])\\s*\\]\\s*=(?!=)\\s*([^\\n]*)`, 'g');
+      for (let m = keyAssignment.exec(content); m; m = keyAssignment.exec(content)) blocks.push(`${m[1]}: ${m[2]}`);
+    }
+  }
+  return blocks;
+}
+
+// Python: the call's own keyword arguments. Nested calls and literals are dropped, except `**{...}`
+// and `**dict(...)` spreads, whose entries are keyword arguments too.
+function pythonKeywordArguments(args) {
+  let keywords = '';
+  for (let i = 1; i < args.length - 1; i++) {
+    const group = '([{'.includes(args[i]) ? bracketBlock(args, i) : '';
+    if (group) {
+      if (/\*\*\s*(?:dict\s*)?$/.test(args.slice(1, i))) keywords += group;
+      i += group.length - 1;
+    } else {
+      keywords += args[i];
+    }
+  }
+  return keywords;
+}
+
+function stripOuterGroup(text) {
+  const trimmed = text.trim();
+  if (!'({['.includes(trimmed[0] || '')) return trimmed;
+  const block = bracketBlock(trimmed, 0);
+  return block && block.length === trimmed.length ? trimmed.slice(1, -1) : trimmed;
+}
+
+function splitTopLevel(text) {
+  const fields = [];
+  const inner = stripOuterGroup(text);
+  let start = 0;
+  let depth = 0;
+  let quote = '';
+  let escaped = false;
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+    } else if (ch === '(' || ch === '[' || ch === '{') {
+      depth++;
+    } else if (ch === ')' || ch === ']' || ch === '}') {
+      depth = Math.max(0, depth - 1);
+    } else if (ch === ',' && depth === 0) {
+      fields.push(inner.slice(start, i));
+      start = i + 1;
+    }
+  }
+  fields.push(inner.slice(start));
+  return fields.map(field => field.trim()).filter(Boolean);
+}
+
+function directOptionMatches(field, language, option) {
+  const direct = field.trim();
+  if (language === 'node') {
+    if (option === S2S_ROUTE_OPTION.node) {
+      return /^(?:useS2SEndpoint|['"]useS2SEndpoint['"])\s*:\s*true\b/.test(direct);
+    }
+    if (option === TOKEN_RESOLVER_OPTION.node) {
+      return /^(?:tokenResolver|['"]tokenResolver['"])\s*(?::|$)/.test(direct);
+    }
+    return false;
+  }
+  if (language === 'python') {
+    const match = direct.match(/^(?:['"])?(a365_(?:contextual_)?token_resolver|a365_use_s2s_endpoint)(?:['"])?\s*(=|:)\s*([\s\S]*)$/);
+    if (!match) return false;
+    return option.test(`${match[1]}=${match[3]}`) || option.test(`"${match[1]}": ${match[3]}`);
+  }
+  return option.test(direct);
+}
+
+function directPropertyValue(field, propertyName) {
+  const direct = field.trim();
+  const quoted = `(?:${escapeRegExp(propertyName)}|['"]${escapeRegExp(propertyName)}['"])`;
+  const match = direct.match(new RegExp(`^${quoted}\\s*(?::\\s*([\\s\\S]*))?$`));
+  if (!match) return { present: false, value: '' };
+  return { present: true, value: match[1] === undefined ? null : match[1].trim() };
+}
+
+function objectPropertyValues(content, text, propertyName, seen = new Set()) {
+  const values = [];
+  for (const field of splitTopLevel(text)) {
+    const spread = field.match(/^(?:\.\.\.|\*\*)\s*([A-Za-z_$][\w$]*)$/);
+    if (spread && !seen.has(spread[1])) {
+      seen.add(spread[1]);
+      for (const init of initializerBlocks(content, spread[1])) {
+        values.push(...objectPropertyValues(content, init, propertyName, seen));
+      }
+      continue;
+    }
+    const inlineSpread = field.match(/^\*\*\s*(?:dict\s*)?([({])/);
+    if (inlineSpread) {
+      const block = bracketBlock(field, inlineSpread.index + inlineSpread[0].length - 1);
+      if (block) values.push(...objectPropertyValues(content, block, propertyName, seen));
+      continue;
+    }
+    const property = directPropertyValue(field, propertyName);
+    if (property.present) values.push(property.value);
+  }
+  return values;
+}
+
+function booleanLiteral(value) {
+  if (value === null) return 'dynamic';
+  const trimmed = value.trim();
+  if (/^true$/.test(trimmed)) return 'true';
+  if (/^false$/.test(trimmed)) return 'false';
+  return 'dynamic';
+}
+
+function objectPassesOption(content, text, language, option, seen = new Set()) {
+  return splitTopLevel(text).some(field => {
+    const spread = field.match(/^(?:\.\.\.|\*\*)\s*([A-Za-z_$][\w$]*)$/);
+    if (spread && !seen.has(spread[1])) {
+      seen.add(spread[1]);
+      return initializerBlocks(content, spread[1]).some(init => objectPassesOption(content, init, language, option, seen));
+    }
+    const inlineSpread = field.match(/^\*\*\s*(?:dict\s*)?([({])/);
+    if (inlineSpread) {
+      const block = bracketBlock(field, inlineSpread.index + inlineSpread[0].length - 1);
+      return block ? objectPassesOption(content, block, language, option, seen) : false;
+    }
+    return directOptionMatches(field, language, option);
+  });
+}
+
+// Node.js: the `a365` options objects in `text`, inline (`a365: {...}`), by variable (`a365: options`),
+// or shorthand (`{ a365 }`). `readable` means the options object was visible; unreadable values
+// are conservatively active, while readable options with no `a365` key are inactive.
+function a365Objects(content, text) {
+  const objects = [];
+  let unreadable = false;
+  const property = /(?:^|[{,\s])a365\s*:\s*/g;
+  for (let m = property.exec(text); m; m = property.exec(text)) {
+    const at = m.index + m[0].length;
+    if (text[at] === '{') {
+      objects.push(bracketBlock(text, at));
+      continue;
+    }
+    const value = text.slice(at).match(/^[A-Za-z_$][\w$.]*(\s*\()?/);
+    if (!value || value[1]) {
+      unreadable = true;
+      continue;
+    }
+    const initializers = initializerBlocks(content, value[0]);
+    if (initializers.length === 0) unreadable = true;
+    objects.push(...initializers);
+  }
+  if (/[{,]\s*a365\s*(?=[,}])/.test(text)) {
+    const initializers = initializerBlocks(content, 'a365');
+    if (initializers.length === 0) unreadable = true;
+    objects.push(...initializers);
+  }
+  return { objects, readable: !unreadable };
+}
+
+function nodeOptionsTexts(outside, args) {
+  const values = splitTopLevel(args);
+  if (values.length === 0) return { texts: [], unreadable: false };
+  const first = values[0].trim();
+  if (!first) return { texts: [], unreadable: false };
+  if (first[0] === '{') return nodeObjectTexts(outside, first, new Set());
+  const identifier = first.match(/^[A-Za-z_$][\w$]*$/);
+  if (identifier) return nodeIdentifierTexts(outside, identifier[0], new Set());
+  return { texts: [], unreadable: true };
+}
+
+// An options object plus the same-file objects its top-level spreads resolve to. Any other spread
+// (a call, a member access, an import) makes the options unreadable.
+function nodeObjectTexts(outside, text, seen) {
+  const result = { texts: [text], unreadable: false };
+  for (const field of splitTopLevel(text)) {
+    if (!field.startsWith('...')) continue;
+    const name = field.slice(3).trim().match(/^[A-Za-z_$][\w$]*$/);
+    const spread = name ? nodeIdentifierTexts(outside, name[0], seen) : { texts: [], unreadable: true };
+    result.texts.push(...spread.texts);
+    result.unreadable = result.unreadable || spread.unreadable;
+  }
+  return result;
+}
+
+function nodeIdentifierTexts(outside, name, seen) {
+  if (seen.has(name)) return { texts: [], unreadable: false };
+  seen.add(name);
+  const objects = initializerBlocks(outside, name).filter(block => block.startsWith('{'));
+  if (objects.length === 0) return { texts: [], unreadable: true };
+  const result = { texts: [], unreadable: false };
+  for (const object of objects) {
+    const nested = nodeObjectTexts(outside, object, seen);
+    result.texts.push(...nested.texts);
+    result.unreadable = result.unreadable || nested.unreadable;
+  }
+  return result;
+}
+
+// True when a distro call in `files` passes an option matching `option`.
+function distroCallMatches(files, language, option) {
+  const { call } = DISTRO_CALLS[language];
+  return files.some(file => {
+    const content = stripComments(read(file), language);
+    for (let index = content.indexOf(`${call}(`); index !== -1; index = content.indexOf(`${call}(`, index + 1)) {
+      const open = index + call.length;
+      const args = bracketBlock(content, open);
+      // Variables are initialized outside the call. Hiding the call keeps Python keyword arguments,
+      // which look like assignments, from being read as initializers.
+      const outside = content.slice(0, open) + ' '.repeat(args.length) + content.slice(open + args.length);
+      if (callPassesOption(content, outside, args, language, option)) return true;
+    }
+    return false;
+  });
+}
+
+function callPassesOption(content, outside, args, language, option) {
+  if (language === 'dotnet') {
+    if (!args.includes('=>') || !/\bAgent365\b/.test(args)) return false;
+    return [args, ...referencedInitializers(outside, args, language)].some(text => option.test(text));
+  }
+  const texts = [language === 'python' ? pythonKeywordArguments(args) : args, ...referencedInitializers(outside, args, language)];
+  if (language === 'python') return texts.some(text => objectPassesOption(outside, text, language, option));
+  const objects = [];
+  for (const text of nodeOptionsTexts(outside, args).texts) {
+    objects.push(...a365Objects(outside, text).objects);
+  }
+  return objects.some(object => objectPassesOption(outside, object, language, option));
+}
+
+function nodeDistroCallStates(files) {
+  const states = [];
+  const { call } = DISTRO_CALLS.node;
+  for (const file of files) {
+    const content = stripComments(read(file), 'node');
+    for (let index = content.indexOf(`${call}(`); index !== -1; index = content.indexOf(`${call}(`, index + 1)) {
+      const open = index + call.length;
+      const args = bracketBlock(content, open);
+      const outside = content.slice(0, open) + ' '.repeat(args.length) + content.slice(open + args.length);
+      const options = nodeOptionsTexts(outside, args);
+      const texts = options.texts;
+      const resolved = texts.map(text => a365Objects(outside, text));
+      const objects = resolved.flatMap(result => result.objects);
+      if (objects.length === 0) {
+        states.push({ file, active: options.unreadable || resolved.some(result => !result.readable), exporter: 'dynamic', hasRoute: false, hasResolver: false });
+        continue;
+      }
+      for (const object of objects) {
+        const enabledValues = objectPropertyValues(outside, object, 'enabled');
+        const enabled = enabledValues.length ? booleanLiteral(enabledValues.at(-1)) : 'false';
+        const exporterValues = objectPropertyValues(outside, object, 'enableObservabilityExporter');
+        const exporter = exporterValues.length ? booleanLiteral(exporterValues.at(-1)) : 'absent';
+        states.push({
+          file,
+          active: enabled !== 'false',
+          exporter,
+          hasRoute: objectPassesOption(outside, object, 'node', S2S_ROUTE_OPTION.node),
+          hasResolver: objectPassesOption(outside, object, 'node', TOKEN_RESOLVER_OPTION.node),
+        });
+      }
+    }
+  }
+  return states;
+}
+
+function distroCallHasResolver(files, language) {
+  return distroCallMatches(files, language, TOKEN_RESOLVER_OPTION[language]);
+}
+
+function distroCallUsesS2SRoute(files, language) {
+  return distroCallMatches(files, language, S2S_ROUTE_OPTION[language]);
+}
+
+// Whole-file scans that ignore comments, so a documented legacy call is not reported.
+function codeMatches(files, language, regex) {
+  return files.some(file => regex.test(stripComments(read(file), language)));
+}
+
+function topLevelArgumentCount(args) {
+  const text = args.trim().replace(/^\(/, '').replace(/\)$/, '');
+  if (!text.trim()) return 0;
+  let count = 1;
+  let depth = 0;
+  let quote = '';
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+    } else if (ch === '(' || ch === '[' || ch === '{') {
+      depth++;
+    } else if (ch === ')' || ch === ']' || ch === '}') {
+      depth = Math.max(0, depth - 1);
+    } else if (ch === ',' && depth === 0) {
+      count++;
+    }
+  }
+  return count;
+}
+
+function codeCallMatches(files, language, name, matcher) {
+  return files.some(file => callArguments(stripComments(read(file), language), name)
+    .some(args => typeof matcher === 'function' ? matcher(args) : matcher.test(args)));
+}
+
 // ── Detect project type ─────────────────────────────────────────────────────
 // Walk the project tree once, then bucket by name.
 
@@ -89,10 +481,11 @@ if (isDotnet) {
 
   // 2. Program.cs wired
   // Preferred (Microsoft.OpenTelemetry distro): UseMicrosoftOpenTelemetry covers both OBO and S2S
-  //   - OBO/agentic-user: explicitly register/connect the cache, or supply a custom TokenResolver
+  //   - OBO/agentic-user: UseMicrosoftOpenTelemetry + AgentAppTokenResolver (app-only token, S2S route)
   //   - S2S: UseMicrosoftOpenTelemetry + AddAgent365Observability for the scaffold token service
   // Legacy (pre-distro, kept for older agents): AddA365Tracing + AddAgenticTracingExporter (OBO)
   //   or AddA365Tracing + AddAgent365Observability (S2S)
+  // The kit scans every non-test .cs file: hosts often wire the distro outside Program.cs.
   const programFiles = filterByName(allFiles, '.cs').filter(f => !/(?:^|[\\/])tests?[\\/]|(?:Tests|Checks)\.cs$/i.test(f));
   const hasDistroWired = anyFileContains(programFiles, 'UseMicrosoftOpenTelemetry');
   const hasLegacyOBOWired = anyFileContains(programFiles, 'AddA365Tracing', 'AddAgenticTracingExporter');
@@ -145,6 +538,19 @@ if (isDotnet) {
     }
   }
 
+  // 3b. Telemetry uses the S2S route with an app-only token in every auth mode.
+  // The S2S route rejects delegated (scp) tokens, and the distro defaults to the delegated route.
+  if (hasDistroWired && !distroCallUsesS2SRoute(csFiles, 'dotnet')) {
+    issues.push('Observability export must use the S2S route in every auth mode: set o.Agent365.UseS2SEndpoint = true in UseMicrosoftOpenTelemetry (o.Agent365.Exporter.UseS2SEndpoint on Microsoft.OpenTelemetry 1.0.2 and earlier) and wire an app-only token resolver (AgentAppTokenResolver, or ObservabilityTokenService for s2s)');
+  }
+  if (hasDistroWired && !distroCallHasResolver(csFiles, 'dotnet')) {
+    issues.push('UseMicrosoftOpenTelemetry is wired without o.Agent365.TokenResolver, so the S2S route gets no app-only token (the distro default token cache holds delegated tokens, which the S2S route rejects) — set o.Agent365.TokenResolver to AgentAppTokenResolver.ResolveAsync (obo / agentic-user) or to the ServiceTokenCache fed by ObservabilityTokenService (s2s) (see dotnet-observability.md)');
+  }
+  if (codeCallMatches(csFiles, 'dotnet', 'RegisterObservability', /AgenticTokenStruct/) ||
+      codeMatches(csFiles, 'dotnet', /\bnew\s+AgenticTokenStruct\s*[({]|IExporterTokenCache\s*<\s*AgenticTokenStruct\s*>\s*\??\s+[A-Za-z_]\w*/)) {
+    issues.push('RegisterObservability(..., AgenticTokenStruct), new AgenticTokenStruct(...), or an IExporterTokenCache<AgenticTokenStruct> dependency wires a delegated (OBO) telemetry token, which the S2S route rejects — remove the per-turn registration and use AgentAppTokenResolver as o.Agent365.TokenResolver (see dotnet-observability.md)');
+  }
+
   // 4. appsettings has observability config
   const appSettingsFiles = allFiles.filter(f => /(?:^|[\\/])(?:appsettings(?:\.[^\\/]+)?\.json|\.a365-runtime\.local\.json)$/.test(f));
   const hasAppSettingsConfig = anyFileContains(appSettingsFiles,
@@ -176,17 +582,6 @@ if (isDotnet) {
     issues.push('The explicit unified-distro exporter selection excludes Agent365; select Agent365 for backend telemetry or record an intentional console-only mode');
   } else if (hasExporterKey && !exporterIsOn && !explicitAgent365) {
     issues.push('No enabled Agent365 exporter found in the root flag or an explicit unified-distro selection; verify the effective exporter configuration');
-  }
-
-  // The distro needs an explicit OBO resolver. Custom resolvers need not use the SDK cache.
-  if (authMode !== 's2s' && hasDistroWired && !anyFileContains(csFiles, 'TokenResolver')) {
-    issues.push('OBO: wire Agent365.TokenResolver explicitly; UseMicrosoftOpenTelemetry does not automatically register and connect the application token cache');
-  }
-  const usesSdkTokenCache = anyFileContains(csFiles, 'IExporterTokenCache') ||
-    anyFileContains(csFiles, 'AgenticTokenCache');
-  if (authMode !== 's2s' && hasDistroWired && usesSdkTokenCache && !anyFileContains(csFiles, 'RegisterObservability')) {
-    issues.push('OBO: no call to RegisterObservability() found in any .cs file -- the exporter token cache ' +
-      'is never filled, so no spans are exported. Call it once per turn in the agent handler');
   }
 
   // 5. Logging config present — required for logs to appear in Microsoft Defender
@@ -243,14 +638,22 @@ if (isNodejs) {
     }
   }
 
-  // 4. Token caching wired (tokenResolver, AgenticTokenCacheInstance, preloadObservabilityToken helper, or S2S token service)
-  const hasTokenCache = anyFileContains(tsFiles, 'tokenResolver') ||
-                        anyFileContains(tsFiles, 'AgenticTokenCacheInstance') ||
-                        anyFileContains(tsFiles, 'RefreshObservabilityToken') ||
-                        anyFileContains(tsFiles, 'preloadObservabilityToken') ||
-                        anyFileContains(tsFiles, 'getS2SObservabilityToken');
-  if (!hasTokenCache) {
-    issues.push('No TypeScript/JS file wires a token resolver — observability exports will fail');
+  // 4. Token resolver wired. With the distro, the a365 tokenResolver is the only export credential
+  // for the S2S route, so it must be set. Legacy ObservabilityManager wiring may still use the
+  // older token-cache helpers.
+  if (usesDistro) {
+    if (!distroCallHasResolver(tsFiles, 'node')) {
+      issues.push('useMicrosoftOpenTelemetry() has no a365 tokenResolver, so the S2S route gets no app-only token and export fails — pass tokenResolver: appTokenResolver from observability/app-token-resolver.ts (obo / agentic-user) or the observability-token-service resolver (s2s) (see nodejs-observability.md)');
+    }
+  } else {
+    const hasTokenCache = anyFileContains(tsFiles, 'tokenResolver') ||
+                          anyFileContains(tsFiles, 'AgenticTokenCacheInstance') ||
+                          anyFileContains(tsFiles, 'RefreshObservabilityToken') ||
+                          anyFileContains(tsFiles, 'preloadObservabilityToken') ||
+                          anyFileContains(tsFiles, 'getS2SObservabilityToken');
+    if (!hasTokenCache) {
+      issues.push('No TypeScript/JS file wires a token resolver — observability exports will fail');
+    }
   }
 
   // 4a. S2S scaffold: token service file must exist when authMode is s2s
@@ -268,30 +671,15 @@ if (isNodejs) {
     }
   }
 
-  // On the OBO path the resolver reads a cache that only refreshObservabilityToken fills,
-  // so without the per-turn call nothing is exported. The PascalCase name is undefined
-  // and throws on the first turn. See NOTICE.md, section 12.
-  if (authMode !== 's2s') {
-    const wiresCacheResolver = anyFileContains(tsFiles, 'getObservabilityToken');
-    const refreshesPerTurn = anyFileContains(tsFiles, 'refreshObservabilityToken');
-    if (wiresCacheResolver && !refreshesPerTurn) {
-      issues.push('OBO: tokenResolver reads AgenticTokenCacheInstance but no call to ' +
-        'refreshObservabilityToken() was found -- the cache is never filled, the resolver ' +
-        'returns "" and no spans are exported. Call it at the start of each handler turn');
-    }
-    const badCase = tsFiles.filter(f => {
-      try {
-        return /\.RefreshObservabilityToken\b/.test(fs.readFileSync(f, 'utf8'));
-      } catch {
-        return false;
-      }
-    });
-    if (badCase.length) {
-      issues.push('RefreshObservabilityToken is spelled PascalCase in ' +
-        badCase.map(f => path.basename(f)).join(', ') +
-        ' -- the shipped API is refreshObservabilityToken (camelCase since GA 1.0); ' +
-        'the PascalCase name is undefined and throws on the first turn');
-    }
+  // 4b. Telemetry uses the S2S route with an app-only token in every auth mode.
+  // The S2S route rejects delegated (scp) tokens, and the distro defaults to the delegated route.
+  if (usesDistro && !distroCallUsesS2SRoute(tsFiles, 'node')) {
+    issues.push('Observability export must use the S2S route in every auth mode: pass useS2SEndpoint: true in the a365 options of useMicrosoftOpenTelemetry() with an app-only tokenResolver (observability/app-token-resolver.ts for obo / agentic-user)');
+  }
+  if (codeCallMatches(tsFiles, 'node', 'refreshObservabilityToken', () => true) ||
+      codeCallMatches(tsFiles, 'node', 'RefreshObservabilityToken', args => topLevelArgumentCount(args) >= 4) ||
+      codeMatches(tsFiles, 'node', /AgenticTokenCacheInstance\s*\.\s*getObservabilityToken\s*\(/)) {
+    issues.push('refreshObservabilityToken(...), a four-argument RefreshObservabilityToken(...) call, or AgenticTokenCacheInstance.getObservabilityToken(...) feeds a delegated (OBO) telemetry token, which the S2S route rejects — remove it (and any preloadObservabilityToken helper) and use the app-only tokenResolver (see nodejs-observability.md)');
   }
 
   // 5. .env has observability vars
@@ -360,19 +748,23 @@ if (isPython) {
     }
   }
 
-  // 4. Token cache wired
-  // OBO path: cache_agentic_token (new pattern) or AgenticTokenCache (legacy) or exchange_token helper
-  // S2S path: get_s2s_observability_token or token_resolver
-  // Distro path: use_microsoft_opentelemetry handles it internally
-  const hasTokenCache = anyFileContains(pyFiles, 'cache_agentic_token') ||
-                        anyFileContains(pyFiles, 'exchange_token') ||
-                        anyFileContains(pyFiles, 'AgenticTokenCache') ||
-                        anyFileContains(pyFiles, 'token_resolver') ||
-                        anyFileContains(pyFiles, 'get_observability_authentication_scope') ||
-                        anyFileContains(pyFiles, 'get_s2s_observability_token') ||
-                        anyFileContains(pyFiles, 'use_microsoft_opentelemetry');
-  if (!hasTokenCache) {
-    issues.push('No Python file wires a token resolver — observability exports will fail');
+  // 4. Token resolver wired. With the distro, a365_token_resolver (or a365_contextual_token_resolver)
+  // is the only export credential for the S2S route; without it the exporter drops every span.
+  // Legacy configure() wiring may still use the older token-cache helpers.
+  if (usesDistroPy) {
+    if (!distroCallHasResolver(pyFiles, 'python')) {
+      issues.push('use_microsoft_opentelemetry() has no a365_token_resolver, so the S2S route gets no app-only token and the exporter drops every span — pass a365_token_resolver=OBS_TOKENS.resolve from observability/app_token_resolver.py (obo / agentic-user) or the observability_token_service cache (s2s) (see python-observability.md)');
+    }
+  } else {
+    const hasTokenCache = anyFileContains(pyFiles, 'cache_agentic_token') ||
+                          anyFileContains(pyFiles, 'exchange_token') ||
+                          anyFileContains(pyFiles, 'AgenticTokenCache') ||
+                          anyFileContains(pyFiles, 'token_resolver') ||
+                          anyFileContains(pyFiles, 'get_observability_authentication_scope') ||
+                          anyFileContains(pyFiles, 'get_s2s_observability_token');
+    if (!hasTokenCache) {
+      issues.push('No Python file wires a token resolver — observability exports will fail');
+    }
   }
 
   // 4a. S2S scaffold: token service file must exist when authMode is s2s
@@ -390,23 +782,22 @@ if (isPython) {
     }
   }
 
-  // a365_token_resolver is called synchronously. Wiring it to the async
-  // get_observability_token sends "Bearer <coroutine object ...>", which the exporter's
-  // empty-token check misses because a coroutine is truthy. See NOTICE.md, section 11.
-  const asyncResolverFiles = pyFiles.filter(f => {
-    try {
-      return /a365_token_resolver\s*=\s*[\w.]*\bget_observability_token\b/
-        .test(fs.readFileSync(f, 'utf8'));
-    } catch {
-      return false;
-    }
-  });
-  if (asyncResolverFiles.length) {
-    issues.push('a365_token_resolver is wired directly to the async get_observability_token (' +
-      asyncResolverFiles.map(f => path.basename(f)).join(', ') +
-      ') -- the exporter calls it synchronously, so every export is rejected with ' +
-      'EndpointInvalid / "Tenant id  is invalid". Use the run_coroutine_threadsafe bridge ' +
-      'in references/python-observability.md (OBO section)');
+  // 4b. Telemetry uses the S2S route with an app-only token in every auth mode.
+  // The S2S route rejects delegated (scp) tokens, and the distro defaults to the delegated route.
+  const pyS2SInCode = distroCallUsesS2SRoute(pyFiles, 'python');
+  const pyS2SInEnv = anyFileMatches(envFiles, /^\s*A365_USE_S2S_ENDPOINT\s*=\s*(true|1|yes)\s*$/im);
+  if (usesDistroPy && !pyS2SInCode && !pyS2SInEnv) {
+    issues.push('Observability export must use the S2S route in every auth mode: pass a365_use_s2s_endpoint=True to use_microsoft_opentelemetry() with an app-only a365_token_resolver (observability/app_token_resolver.py for obo / agentic-user)');
+  }
+  if (codeCallMatches(pyFiles, 'python', 'exchange_token', /observability/i) ||
+      codeMatches(pyFiles, 'python', /(?<!\bdef\s+)\bcache_agentic_token\s*\(/) ||
+      codeMatches(pyFiles, 'python', /\ba365_token_resolver\s*=\s*(?:lambda\b[^:\n]*:\s*)?[^,)\n]*\b(get_cached_agentic_token|AgenticTokenCache|get_observability_token)\b/)) {
+    issues.push('exchange_token(...) for the observability scope, cache_agentic_token(...), or a delegated a365_token_resolver (AgenticTokenCache / get_cached_agentic_token) feeds a delegated (OBO) telemetry token, which the S2S route rejects — replace it with OBS_TOKENS.prefetch(...) and OBS_TOKENS.resolve from observability/app_token_resolver.py (see python-observability.md)');
+  }
+  // 4c. The per-turn prefetch needs the host's connection manager; CloudAdapter does not expose it.
+  if (codeCallMatches(pyFiles, 'python', 'prefetch', /self\.connection_manager/) &&
+      !codeMatches(pyFiles, 'python', /\bself\.connection_manager\s*=/)) {
+    issues.push('OBS_TOKENS.prefetch(self.connection_manager, ...) is called, but no file assigns self.connection_manager — store the MsalConnectionManager you pass to CloudAdapter on the host (self.connection_manager = ...) or every prefetch fails and no spans export');
   }
 
   // 5. .env has observability vars

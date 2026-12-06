@@ -48,16 +48,16 @@ Purview protected-app location. Record how each value was obtained.
 
 - Run setup commands from the prepared workspace through
   `node .a365-kit/run-a365.mjs setup ...`, preserving all approved CLI arguments.
-  The guarded runner keeps failures nonzero and prints the recovery steps for
-  the specific `maven-prod [Agent365.Observability.OtelWrite]` administrator handoff.
-  If you ran `a365` directly and see that message, do not rerun provisioning just to
-  display help. Follow the `grant-observability-access` add-on:
-  `node .a365-kit/grant-observability.mjs --check` reports what is missing, and an
-  administrator grants it with `--grant`. Include the blueprint as a principal when the
-  exporter signs in with the blueprint's client secret (Java, Go, Rust). An access package
-  (`.a365-kit/shared/observability-access-package.md`) is the alternative when the tenant
-  wants approvals and expiry. Do not mark setup or observability complete until `--check`
-  reports every grant, whatever the CLI exit code.
+  It keeps the CLI's exit code. a365 CLI 2.0 and later exit 1 when agent registration
+  fails; with an older CLI, read the setup summary for the registration result.
+- Check the CLI's sign-in app with `a365 setup requirements`, which needs no role.
+  Do not inspect the app registration with `az rest`, `az ad` or Graph queries.
+- A registered blueprint agent or AI Teammate needs no `Agent365.Observability.OtelWrite`
+  permission or admin consent for telemetry. A `maven-prod` consent message from an
+  older CLI is not a blocker, and setup is not incomplete because of it. Use the
+  `grant-observability-access` add-on only when span export still returns 403
+  `insufficient_scope` after `a365 setup all --agent-registration-only`, or when an
+  existing agent exports on the delegated route.
 - Check available flags with `a365 ... --help`. Do not assume every command has
   `--device-code`; the token command does, while other commands may not.
 - Display device codes promptly. After a timeout, refresh only the failed resource.
@@ -111,10 +111,16 @@ different checks.
 
 ## Telemetry
 
+Export over the S2S route with an app-only token issued to the agent identity, in
+every auth mode, as the `instrument-observability` skill describes. The S2S route
+rejects delegated and user tokens, so do not wire a per-turn OBO or agentic token
+into the exporter. An OBO agent still uses the user's token for its tools; only
+telemetry is app-only.
+
 The ingestion URL/`gen_ai.agent.id` must match the token's `azp`/`appid`.
 A human CLI-client token cannot export on behalf of a different child agent.
-Use the real blueprint-to-child FMI exchange and OBO user assertion for an OBO
-agent; do not relabel traces as the CLI client or switch to S2S to evade a failure.
+Do not relabel traces as the CLI client to evade a failure. A 403 on export usually
+means the agent is not registered: run `a365 setup all --agent-registration-only`.
 
 Register the actual model/tool instrumentation plus agent scopes and baggage.
 Do not record sensitive prompts/results by default. Drain the exporter before exit.

@@ -92,11 +92,11 @@ This contract is read from the shipped SDK source, and the same endpoint is conf
 
 ## Before you start
 
-**On your machine:** Node.js 18+, .NET SDK 8+, the `a365` CLI, Azure CLI, Git, an AI coding CLI (below), and Python 3.10+ or Node.js for your agent. The kit's launcher checks all of this and prints the install command for anything missing.
+**On your machine:** Node.js 18+, .NET SDK 10 (8 still runs the CLI), the `a365` CLI, Azure CLI, Git, an AI coding CLI (below), and Python 3.10+ or Node.js for your agent. The kit's launcher checks all of this and prints the install command for anything missing.
 
 ```bash
-# .NET SDK 8+ first (the a365 CLI is a .NET tool), then the a365 CLI
-winget install --id Microsoft.DotNet.SDK.8 -e        # macOS: brew install --cask dotnet-sdk
+# .NET SDK 10 first (the a365 CLI is a .NET tool), then the a365 CLI
+winget install --id Microsoft.DotNet.SDK.10 -e       # macOS: brew install --cask dotnet-sdk
 dotnet tool install -g Microsoft.Agents.A365.DevTools.Cli
 winget install --id Microsoft.AzureCLI -e            # macOS: brew install azure-cli
 ```
@@ -317,9 +317,9 @@ It writes config and code, then reaches `a365 setup all`. **This command must ru
 3. Paste it into a second normal terminal in the same folder; complete the sign-in.
 4. Tell the CLI: *`a365 setup all` completed in a separate terminal. Read `a365.generated.config.json` and continue.*
 
-Optionally, in step 3, prefix the command with `node .a365-kit/run-a365.mjs` (for example `node .a365-kit/run-a365.mjs setup all …`). It runs the same CLI and sign-in, and exits with code 2 and the administrator steps if the blueprint still needs `maven-prod` observability consent, which the CLI alone reports with exit code 0.
+Optionally, in step 3, prefix the command with `node .a365-kit/run-a365.mjs` (for example `node .a365-kit/run-a365.mjs setup all …`). It runs the same CLI and sign-in and keeps its exit code. Use `a365` CLI 2.0 or later, which exits 1 when agent registration fails.
 
-If setup reports that the blueprint needs consent for `maven-prod [Agent365.Observability.OtelWrite]`, it could not grant the observability permission itself, which happens whenever the account running setup is not a Global Administrator. Say *Grant observability access to this agent.* The kit checks what is missing, then an administrator runs one command, signs in and confirms. Java, Go and Rust agents also need the role on the blueprint, and the add-on includes it.
+Telemetry needs no extra permission. The agent exports over the S2S route with a token issued to itself, and a registered agent needs no `Agent365.Observability.OtelWrite` permission or admin consent. An older CLI may still print a `maven-prod` consent message; it is not a blocker.
 
 This creates the **blueprint** (an Entra app registration) and, on the blueprint path, the **Agent ID** (a service-principal agent identity) in one run. For an AI Teammate the identity is a user with a UPN and mailbox, minted later at instance creation.
 
@@ -587,7 +587,8 @@ Everything else is done by the CLI or a portal. These four need your own termina
 | `a365 setup all` times out / `MSAL … Status 17` | It authenticates via the broker; run it in your own terminal, not through the CLI. |
 | `a365 publish` says "Nothing to publish for blueprint-based agents" | Use `a365 publish --aiteammate true` on the blueprint path (verified on CLI 1.1.221); confirm `a365.config.json` still says `aiTeammate: false` afterwards. |
 | Agent registered but not in Teams | The package must be uploaded and activated (Steps 8–9) on both paths. |
-| Span export returns 401 or 403, or setup mentions `maven-prod` | The observability permission is missing. Say *Grant observability access to this agent.* and have an administrator grant what it reports. |
+| Span export returns 403 | Usually the agent is not registered. Run `a365 setup all --agent-registration-only`, restart the agent and try again. If it still returns 403 `insufficient_scope`, say *Grant observability access to this agent.* and have an Application Administrator grant what it reports. |
+| Setup mentions `maven-prod` consent | An older `a365` CLI asking for a permission registered agents no longer need. It is not a blocker; update the CLI with `dotnet tool update -g Microsoft.Agents.A365.DevTools.Cli`. |
 | WorkIQ tools all return 401; agent says it has none | Set `PYTHON_ENVIRONMENT=Production` in `.env`, then restart the host. |
 | `UserError: Duplicate tool names across MCP servers` | Several WorkIQ servers collide; the add-on sets `include_server_in_tool_names`, so re-run it. |
 | A jailbreak-style or blocked prompt gets an error reply, or text starting `Exception caught :` | The host turned the model's refusal into an error. Hosts generated before kit 0.2.12 lack the reply helper; ask your CLI to *apply `.a365-kit/shared/turn-replies.md` to this agent*. The user then gets a plain refusal, and other errors an apology without the error text. |

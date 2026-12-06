@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const kitDir = path.join(here, '..', 'payload', '.a365-kit');
 const { runA365 } = await import(pathToFileURL(path.join(kitDir, 'run-a365.mjs')).href);
-const { ADMIN_ACTION_EXIT_CODE, OBSERVABILITY_CONSENT_MESSAGE } =
+const { OBSERVABILITY_CONSENT_MESSAGE } =
   await import(pathToFileURL(path.join(kitDir, 'lib', 'observability-consent.mjs')).href);
 
 function sink() {
@@ -66,19 +66,19 @@ test('forwards setup arguments to the installed CLI with piped output and inheri
   assert.deepEqual(r.calls[0].options, { stdio: ['inherit', 'pipe', 'pipe'], shell: false });
 });
 
-test('exit 0 with the consent sentence becomes the admin-action exit code', async () => {
+test('the consent sentence keeps exit 0 and adds a note that it is not a blocker', async () => {
   const r = await run(['setup', 'all'], { stdout: [OBSERVABILITY_CONSENT_MESSAGE + '\n'] });
-  assert.equal(ADMIN_ACTION_EXIT_CODE, 2);
-  assert.equal(r.code, 2);
+  assert.equal(r.code, 0);
   assert.ok(r.out.includes(OBSERVABILITY_CONSENT_MESSAGE));
-  assert.match(r.err, /Observability consent is pending administrator action/);
+  assert.match(r.err, /is not a blocker/);
+  assert.match(r.err, /--agent-registration-only/);
 });
 
 test('a nonzero CLI exit code is preserved, with or without the consent sentence', async () => {
   assert.equal((await run(['setup', 'all'], { code: 5 })).code, 5);
   const withSentence = await run(['setup', 'all'], { stderr: [OBSERVABILITY_CONSENT_MESSAGE], code: 3 });
   assert.equal(withSentence.code, 3);
-  assert.match(withSentence.err, /Observability consent is pending administrator action/);
+  assert.match(withSentence.err, /is not a blocker/);
 });
 
 test('the sentence split across two chunks is still detected', async () => {
@@ -86,8 +86,8 @@ test('the sentence split across two chunks is still detected', async () => {
   const r = await run(['setup', 'blueprint'], {
     stdout: [OBSERVABILITY_CONSENT_MESSAGE.slice(0, at), OBSERVABILITY_CONSENT_MESSAGE.slice(at) + '\n'],
   });
-  assert.equal(r.code, 2);
-  assert.match(r.err, /Observability consent is pending administrator action/);
+  assert.equal(r.code, 0);
+  assert.match(r.err, /is not a blocker/);
 });
 
 test('output without the sentence leaves exit 0 and prints no guidance', async () => {
@@ -122,7 +122,7 @@ test('help and the consent explanation print without starting the CLI', async ()
   }
   const explain = await run(['--explain-observability-consent']);
   assert.equal(explain.code, 0);
-  assert.match(explain.out, /Observability consent is pending administrator action/);
+  assert.match(explain.out, /is not a blocker/);
   assert.equal(explain.calls.length, 0);
 });
 

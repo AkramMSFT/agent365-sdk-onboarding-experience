@@ -55,7 +55,7 @@ Each path works somewhere, but none works everywhere, so trying the skills often
 
 | | Why |
 |---|---|
-| **.NET SDK 8+** | the `a365` CLI is a .NET global tool, so you need the SDK, not just the runtime |
+| **.NET SDK 10** | the `a365` CLI is a .NET global tool, so you need the SDK, not just the runtime. 8 still runs it, but its support ended in November 2026 and Microsoft's skills expect 10 |
 | **`a365` CLI** | creates the blueprint and Entra identity |
 | **Azure CLI**, signed in | tenant sign-in and app registration |
 | **Node.js 18+** | runs the kit's prerequisite check, validators and tools |
@@ -68,7 +68,7 @@ You do not have to get this right first time: the launcher in step 2 of the Quic
 **Windows:**
 
 ```powershell
-winget install --id Microsoft.DotNet.SDK.8 -e
+winget install --id Microsoft.DotNet.SDK.10 -e
 dotnet tool install -g Microsoft.Agents.A365.DevTools.Cli
 winget install --id Microsoft.AzureCLI -e
 az login --allow-no-subscriptions
@@ -266,7 +266,7 @@ Each stage has a phrase. You do not need to know skill names.
 | *Onboard this Java agent.* | Hosting layer and telemetry for Java, which has no Microsoft SDK |
 | *Let me test this agent locally.* | A loopback-only dev channel, so you can chat with the agent with no tenant, tunnel or Teams |
 | *Update the Agent 365 kit.* | Updates the kit in place, leaving your agent untouched |
-| *Grant observability access to this agent.* | Checks and grants the observability permission setup asks an administrator for (`maven-prod`) |
+| *Grant observability access to this agent.* | Fallback when telemetry is still refused with 403 after the agent is registered: checks and grants the observability role on the blueprint |
 | *Onboard this agent with separation of duties.* | The IAM team creates the blueprint; a GitHub pipeline creates the agent identity with no secret |
 
 ### Example
@@ -381,7 +381,7 @@ Problems with what the skills *do* belong upstream at [microsoft/agent365-skills
 
 ## Verification
 
-Built against upstream `agent365-skills` v1.0.2 and verified on Windows 11.
+Built against upstream `agent365-skills` v1.1.0 and verified on Windows 11. The live tenant runs below were made with v1.0.2, before Microsoft moved telemetry to the S2S route; telemetry over the S2S route has not yet been exported live through the kit.
 
 | Area | What was checked |
 |---|---|

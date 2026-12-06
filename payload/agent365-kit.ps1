@@ -632,7 +632,7 @@ $AddonPhrases = @{
   'add-lab-tools'          = @('"Add lab tools."', 'local utilities: web fetch, encoders, hashing, text transforms')
   'add-java-agent'         = @('"Onboard this Java agent."', 'hosting and telemetry for Java, which has no Microsoft SDK')
   'a365-kit'               = @('"Update the Agent 365 kit."', 'replaces only the kit files, never your agent')
-  'grant-observability-access' = @('"Grant observability access to this agent."', 'the maven-prod OtelWrite permission; an administrator confirms the grant')
+  'grant-observability-access' = @('"Grant observability access to this agent."', 'fallback when telemetry is refused after registration; an administrator confirms')
   'iam-provisioning'       = @('"Onboard this agent with separation of duties."', 'the IAM team owns the blueprint; a GitHub pipeline creates the identity')
 }
 if ($AddonNames.Count -gt 0) {
@@ -652,10 +652,9 @@ if ($AddonNames.Count -gt 0) {
 Write-Host '  ---' -ForegroundColor DarkGray
 Write-Note 'a365-setup is the entry point. It checks prerequisites, asks which capabilities'
 Write-Note 'you want, then hands off to make-ai-teammate or make-a365-agent.'
-Write-Note 'Run a365 setup in your own terminal when the skill asks. To have the kit catch'
-Write-Note 'the observability consent hand-off, prefix the same command with the wrapper:'
+Write-Note 'Run a365 setup in your own terminal when the skill asks, optionally through the wrapper:'
 Write-Cmd 'node .\.a365-kit\run-a365.mjs setup <subcommand> [options]'
-Write-Note 'If setup says maven-prod OtelWrite needs admin consent, ask: "Grant observability access to this agent."'
+Write-Note 'A maven-prod consent message from an older a365 CLI is not a blocker.'
 Write-Host ''
 
 if ($Launch -eq 'claude') {

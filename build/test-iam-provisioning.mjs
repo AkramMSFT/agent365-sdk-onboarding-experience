@@ -11,7 +11,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const kitDir = path.join(here, '..', 'payload', '.a365-kit');
 const iam = await import(pathToFileURL(path.join(kitDir, 'iam-provisioning.mjs')).href);
 const reg = await import(pathToFileURL(path.join(kitDir, 'register-agent.mjs')).href);
-const { OBSERVABILITY_APP_ID, OTEL_WRITE, GITHUB_ISSUER, TOKEN_EXCHANGE_AUDIENCE } = iam;
+const { GITHUB_ISSUER, TOKEN_EXCHANGE_AUDIENCE } = iam;
+// A blueprint set up by an older CLI may still carry these; the check must ignore them.
+const OBSERVABILITY_APP_ID = '9b975845-388f-4429-889e-eab1ef63949c';
+const OTEL_WRITE = 'Agent365.Observability.OtelWrite';
 
 const TENANT = '11111111-1111-1111-1111-111111111111';
 const BP_APP = '33333333-3333-3333-3333-333333333333';
@@ -122,13 +125,15 @@ test('a ready blueprint passes, reads only, and writes a hand-off of identifiers
   const r = await runIam(checkArgs('--write-handoff', file), g);
   assert.equal(r.code, iam.EXIT.ok, r.out + r.err);
   assert.ok(g.calls.every(c => c.method === 'GET'));
+  assert.ok(!g.calls.some(c => c.path.includes(OBSERVABILITY_APP_ID)));
+  assert.doesNotMatch(r.out, /observability/i);
   for (const what of ['Blueprint', 'Human owner', 'Blueprint sponsors', 'Sponsor group for new agents', 'Blueprint principal',
-    'Pipeline trust', 'Inherited Graph scopes', 'Tenant-wide consent, Graph', 'Inherited observability', 'Observability consent']) {
+    'Pipeline trust', 'Inherited Graph scopes', 'Tenant-wide consent, Graph']) {
     assert.ok(row(r.out, what, 'ok'), `${what} should be ok:\n${r.out}`);
   }
   const h = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.deepEqual(Object.keys(h).sort(), ['blueprintAppId', 'blueprintObjectId', 'blueprintPrincipalId', 'checkedUtc', 'github',
-    'inheritedScopes', 'observability', 'schema', 'sponsorGroupId', 'tenantId']);
+    'inheritedScopes', 'schema', 'sponsorGroupId', 'tenantId']);
   assert.equal(h.blueprintAppId, BP_APP);
   assert.equal(h.blueprintObjectId, BP_OBJ);
   assert.equal(h.blueprintPrincipalId, BP_SP);
@@ -167,10 +172,10 @@ test('scopes inherited but not consented tenant-wide are missing', async () => {
 
 test('a per-user consent does not count as tenant-wide', async () => {
   const t = tenant();
-  t.grants[1] = { ...t.grants[1], consentType: 'Principal' };
+  t.grants[0] = { ...t.grants[0], consentType: 'Principal' };
   const r = await runIam(checkArgs(), fakeGraph(t));
   assert.equal(r.code, iam.EXIT.notReady);
-  assert.ok(row(r.out, 'Observability consent', 'MISSING'));
+  assert.ok(row(r.out, 'Tenant-wide consent, Graph', 'MISSING'));
 });
 
 test('a wildcard credential without a repository_id clause is flagged as trusting any repository', async () => {
@@ -280,7 +285,8 @@ test('the plan calls nothing and uses the documented requests', async () => {
   assert.match(r.out, /POST https:\/\/graph\.microsoft\.com\/beta\/applications\/<blueprint id>\/federatedIdentityCredentials/);
   assert.match(r.out, new RegExp(`claims\\['repository_id'\\] eq '${REPO_ID}'`));
   assert.match(r.out, /"@odata\.type": "microsoft\.graph\.enumeratedScopes"/);
-  assert.match(r.out, new RegExp(OBSERVABILITY_APP_ID));
+  assert.doesNotMatch(r.out, new RegExp(OBSERVABILITY_APP_ID));
+  assert.match(r.out, /Do not add Agent365\.Observability\.OtelWrite/);
   assert.match(r.out, new RegExp(`login\\.microsoftonline\\.com/${TENANT}/v2\\.0/adminconsent`));
   assert.match(r.out, /6\. Check the blueprint/);
   assert.match(r.out, new RegExp(`--check .*--repo ${REPO} --repo-id ${REPO_ID} --scopes Mail\\.Send --write-handoff`));
@@ -288,19 +294,17 @@ test('the plan calls nothing and uses the documented requests', async () => {
   assert.equal(r.out.match(/Global/g).length, 1);
   assert.match(r.out, /A Global\nAdministrator can run every step\./);
   assert.match(r.out, /Step 5 needs a Cloud Application Administrator or Application\s+Administrator/);
-  assert.match(r.out, /application role on the\s+blueprint principal, once/);
 });
 
 test('without --repo-id the plan uses a subject and says when that is not enough', async () => {
-  const r = await runIam(['--plan', '--repo', REPO, '--environment', 'prod-eu', '--no-observability'], null);
+  const r = await runIam(['--plan', '--repo', REPO, '--environment', 'prod-eu'], null);
   assert.equal(r.code, iam.EXIT.ok);
   assert.match(r.out, /POST https:\/\/graph\.microsoft\.com\/v1\.0\/applications\/<blueprint id>\/federatedIdentityCredentials/);
   assert.match(r.out, /"subject": "repo:contoso\/travel-agent:environment:prod-eu"/);
   assert.match(r.out, /pass --repo-id/);
-  assert.doesNotMatch(r.out, new RegExp(OBSERVABILITY_APP_ID));
   assert.match(r.out, /6\. Check the blueprint/);
-  assert.match(r.out, /--environment prod-eu --no-observability --write-handoff/);
-  assert.doesNotMatch(r.out, /Java, Go and Rust|Privileged Role Administrator/);
+  assert.match(r.out, /--environment prod-eu --write-handoff/);
+  assert.doesNotMatch(r.out, /Privileged Role Administrator/);
 });
 
 test('the federated credential body matches what Entra expects', () => {
@@ -319,7 +323,7 @@ test('the federated credential body matches what Entra expects', () => {
 const handoff = (over = {}) => ({
   schema: 1, tenantId: TENANT, blueprintAppId: BP_APP, blueprintObjectId: BP_OBJ, blueprintPrincipalId: BP_SP,
   sponsorGroupId: GROUP, github: { repository: REPO, environment: 'production' }, inheritedScopes: ['Mail.Send'],
-  observability: true, checkedUtc: '2026-10-12T00:00:00Z', ...over,
+  checkedUtc: '2026-10-12T00:00:00Z', ...over,
 });
 
 function project(h, configs = {}) {
@@ -350,6 +354,7 @@ test('use-handoff records the identity the pipeline created', async () => {
   assert.equal(r.code, iam.EXIT.ok, r.err);
   assert.equal(p.read('a365.generated.config.json').agenticAppId, IDENTITY);
   assert.doesNotMatch(r.out, /run this again with --identity/);
+  assert.match(r.out, /a365 setup all --agent-registration-only/);
 });
 
 test('use-handoff leaves a different blueprint alone unless forced', async () => {
@@ -389,6 +394,7 @@ test('bad arguments are rejected', async () => {
     [['--plan', '--scopes', 'Mail.Send,$(x)'], /--scopes/],
     [['--plan', '--sponsor-group', 'abc'], /not a GUID/],
     [['--plan', '--name'], /needs a value/],
+    [['--plan', '--no-observability'], /Unknown option/],
   ]) {
     const r = await runIam(argv, null);
     assert.equal(r.code, iam.EXIT.usage, argv.join(' '));

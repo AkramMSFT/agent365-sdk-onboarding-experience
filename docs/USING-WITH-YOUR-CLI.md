@@ -360,7 +360,7 @@ Already registered? Skip the entry point:
 | Skills don't appear in `/skills list` | Wrong directory for that CLI, or the tool needs a reload. Check `.agents/skills/` exists and reload. |
 | `gh copilot` only suggests shell commands | gh older than 2.98, using the legacy extension. Upgrade gh. |
 | `a365 setup all` returns 403 or "tenant not ready" | Step 3 hasn't been run. Ask an admin for `a365 setup requirements`. |
-| `dotnet tool install` fails | You have the .NET **runtime**, not the **SDK**. Install SDK 8+. |
+| `dotnet tool install` fails | You have the .NET **runtime**, not the **SDK**. Install SDK 10. |
 | A skill stops, asking for the detection cache | Run `a365-setup` to completion first; it writes the cache. |
 | A Claude Code session won't end, citing a validator | Working as intended. The validator found incomplete wiring; read its reason and fix it. |
 

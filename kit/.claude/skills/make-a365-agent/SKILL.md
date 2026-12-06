@@ -39,7 +39,7 @@ hooks:
 
 # Make A365 Agent
 
-> **maven-prod observability consent:** Running setup through `node .a365-kit/run-a365.mjs setup ...` with the same approved arguments catches this hand-off. If the CLI says the blueprint needs `maven-prod [Agent365.Observability.OtelWrite]` consent, follow the `grant-observability-access` add-on: `node .a365-kit/grant-observability.mjs --check` shows what is missing, then an administrator runs it with `--grant` and confirms. An access package is an optional alternative, in `.a365-kit/shared/observability-access-package.md`. A CLI exit 0 is not completed consent: re-run `--check` until every line reads granted.
+> **Observability permission:** Agent 365 telemetry is exported over the S2S route with a token issued to the agent itself. A registered blueprint agent or AI Teammate needs no `Agent365.Observability.OtelWrite` permission and no admin consent, so a `maven-prod` consent message from an older `a365` CLI is not a blocker. If span export returns 403, first make sure the agent is registered: `a365 setup all --agent-registration-only`. Only if it still returns 403 `insufficient_scope`, follow the `grant-observability-access` add-on.
 
 > **Blueprint owned by an IAM team:** If the organisation's IAM team must create the blueprint and its permissions, do not run `a365 setup all`, `a365 setup blueprint` or `a365 setup permissions`. Follow the `iam-provisioning` add-on instead: `node .a365-kit/iam-provisioning.mjs --plan` prints the requests for that team, and `--use-handoff` points this project at the blueprint they create.
 
@@ -294,7 +294,7 @@ Monitor output carefully:
 After `a365 setup all` completes, show the user:
 
 1. **The Setup Summary table** from CLI output — verbatim.
-2. **`Agent365.Observability.OtelWrite` is automatically granted** to the agent identity by `a365 setup all` — no GA consent step required for newly provisioned agents. If the CLI output includes a "Permission Grants" action item (upgrade scenario for pre-1.1 agents), display the PowerShell script verbatim so the user can hand it to a Global Admin.
+2. **No Observability API permission is needed.** Newer `a365 setup all` versions skip `Agent365.Observability.OtelWrite` for blueprint agents and exit 1 when registration fails or cannot be verified. Older CLI versions may still grant OtelWrite (harmless) and may exit 0 after a failed registration, so check the output for a registration error and rerun `a365 setup all --agent-registration-only` after fixing it. Telemetry is exported over the S2S route with an app-only token, and the route authorizes the registered agent instance. If the CLI output includes an action item for other permissions (Graph, Bot API, custom resources), display the printed PowerShell script verbatim so the user can hand it to a Global Admin.
 3. **Skip the client secret action item entirely.** Do not show or mention it.
 
 Mark Todo 1 as completed.

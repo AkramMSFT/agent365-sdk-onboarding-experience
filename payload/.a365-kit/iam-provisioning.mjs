@@ -10,8 +10,6 @@ import {
   launchedDirectly,
 } from './lib/graph.mjs';
 
-export const OBSERVABILITY_APP_ID = '9b975845-388f-4429-889e-eab1ef63949c';
-export const OTEL_WRITE = 'Agent365.Observability.OtelWrite';
 export const GITHUB_ISSUER = 'https://token.actions.githubusercontent.com';
 export const TOKEN_EXCHANGE_AUDIENCE = 'api://AzureADTokenExchange';
 export const EXIT = { ok: 0, usage: 2, notReady: 3 };
@@ -38,7 +36,6 @@ Options:
   --environment NAME      The GitHub environment the pipeline runs in. Default: production.
   --repo-id N             The repository's numeric id, from: gh api repos/OWNER/NAME --jq .id
   --scopes LIST           Microsoft Graph delegated scopes the agents inherit, comma separated.
-  --no-observability      Leave out the Agent 365 observability permission.
   --config-dir DIR        Folder holding the a365 config files. Default: .
   --force                 With --use-handoff: replace different values already in the config files.
 
@@ -46,7 +43,7 @@ Exit codes: 0 ready, 2 usage or sign-in problem, 3 not ready.
 `;
 
 export function parseArgs(argv) {
-  const o = { mode: null, environment: 'production', scopes: [], observability: true, configDir: '.', force: false };
+  const o = { mode: null, environment: 'production', scopes: [], configDir: '.', force: false };
   const value = (i, name) => {
     if (i + 1 >= argv.length || argv[i + 1].startsWith('--')) throw new UsageError(`${name} needs a value`);
     return argv[i + 1];
@@ -69,7 +66,6 @@ export function parseArgs(argv) {
     else if (a === '--environment') o.environment = value(i++, a);
     else if (a === '--repo-id') o.repoId = value(i++, a);
     else if (a === '--scopes') o.scopes = [...new Set(value(i++, a).split(/[,\s]+/).filter(Boolean))];
-    else if (a === '--no-observability') o.observability = false;
     else if (a === '--config-dir') o.configDir = value(i++, a);
     else if (a === '--force') o.force = true;
     else throw new UsageError(`Unknown option: ${a}`);
@@ -165,16 +161,10 @@ export function plan(o) {
     resourceAppId: GRAPH_APP_ID,
     inheritableScopes: { '@odata.type': 'microsoft.graph.enumeratedScopes', scopes },
   });
-  if (o.observability) {
-    request('POST', '/v1.0/applications/<blueprint id>/microsoft.graph.agentIdentityBlueprint/inheritablePermissions', {
-      resourceAppId: OBSERVABILITY_APP_ID,
-      inheritableScopes: { '@odata.type': 'microsoft.graph.enumeratedScopes', scopes: [OTEL_WRITE] },
-    });
-  }
   say('  Keep the nested @odata.type. A flat body is accepted but saved as noScopes, which grants');
   say('  nothing. Inheritance passes on only what step 5 consents.');
   say('');
-  const consentScopes = [...scopes.map(s => `${GRAPH}/${s}`), ...(o.observability ? [`api://${OBSERVABILITY_APP_ID}/${OTEL_WRITE}`] : [])];
+  const consentScopes = scopes.map(s => `${GRAPH}/${s}`);
   say('5. Grant tenant-wide consent, in one of two ways');
   say('  A. A Cloud Application Administrator or Application Administrator opens this link, reviews');
   say('     the scopes and accepts:');
@@ -185,22 +175,14 @@ export function plan(o) {
   request('POST', '/v1.0/oauth2PermissionGrants', {
     clientId: '<blueprint principal id>', consentType: 'AllPrincipals', resourceId: '<Microsoft Graph service principal id>', scope: scopes.join(' '),
   });
-  if (o.observability) {
-    request('POST', '/v1.0/oauth2PermissionGrants', {
-      clientId: '<blueprint principal id>', consentType: 'AllPrincipals', resourceId: '<observability service principal id>', scope: OTEL_WRITE,
-    });
-    say('  Agent identities inherit this consent. Exporters that sign in as the blueprint itself, such');
-    say('  as the kit\'s Java, Go and Rust examples, also need the observability application role on the');
-    say('  blueprint principal, once. If an agent\'s spans are rejected with 401 or 403, an Application');
-    say('  Administrator runs grant-observability.mjs --grant in its project; the pipeline cannot.');
-  }
+  say('  Telemetry needs no permission here: a registered agent exports over the S2S route with an');
+  say('  app-only token. Do not add Agent365.Observability.OtelWrite.');
   say('');
   say('6. Check the blueprint and hand off its identifiers');
   const args = [`--blueprint-app-id <blueprint appId>`, `--sponsor-group ${sponsor}`, `--repo ${repo}`];
   if (o.repoId) args.push(`--repo-id ${o.repoId}`);
   if (o.environment !== 'production') args.push(`--environment ${o.environment}`);
   if (o.scopes.length) args.push(`--scopes ${o.scopes.join(',')}`);
-  if (!o.observability) args.push('--no-observability');
   say(`  node .a365-kit/iam-provisioning.mjs --check ${args.join(' ')} --write-handoff a365.handoff.json`);
   say('  The file holds identifiers only. Send it to engineering the way your organisation shares');
   say('  configuration. Issue a client secret only if a pipeline cannot use the federated credential.');
@@ -266,14 +248,13 @@ export async function check(g, ids, o) {
 
   // Owners and sponsors are advisory, so a directory that will not show them is a warning, not a stop.
   const optional = p => p.then(r => r.value ?? []).catch(e => { if (e instanceof GraphError) return null; throw e; });
-  const [owners, sponsors, principals, fics, inheritable, graphSp, obsSp] = await Promise.all([
+  const [owners, sponsors, principals, fics, inheritable, graphSp] = await Promise.all([
     optional(g.get(`/v1.0/applications/${bp.id}/owners?$select=id,displayName`)),
     optional(g.get(`/v1.0/applications/${bp.id}/microsoft.graph.agentIdentityBlueprint/sponsors?$select=id,displayName`)),
     g.get(`/v1.0/servicePrincipals?$filter=${q(`appId eq '${bp.appId}'`)}&$select=id,displayName`).then(r => r.value ?? []),
     g.get(`/beta/applications/${bp.id}/federatedIdentityCredentials`).then(r => r.value ?? []),
     g.get(`/v1.0/applications/${bp.id}/microsoft.graph.agentIdentityBlueprint/inheritablePermissions`).then(r => r.value ?? []),
     g.get(`/v1.0/servicePrincipals?$filter=${q(`appId eq '${GRAPH_APP_ID}'`)}&$select=id`).then(r => (r.value ?? [])[0]),
-    o.observability ? g.get(`/v1.0/servicePrincipals?$filter=${q(`appId eq '${OBSERVABILITY_APP_ID}'`)}&$select=id,displayName`).then(r => (r.value ?? [])[0]) : null,
   ]);
 
   if (owners === null) add('WARNING', 'Human owner', 'could not read the owners');
@@ -335,12 +316,6 @@ export async function check(g, ids, o) {
     add('ok', 'Tenant-wide consent, Graph', 'not checked: pass --scopes to name the scopes agents need');
   }
 
-  if (o.observability) {
-    const obsInh = inheritedScopes(inheritable.find(x => (x.resourceAppId ?? '').toLowerCase() === OBSERVABILITY_APP_ID));
-    add(covers(obsInh, [OTEL_WRITE]) ? 'ok' : 'MISSING', 'Inherited observability', covers(obsInh, [OTEL_WRITE]) ? OTEL_WRITE : `${OTEL_WRITE} is not inheritable`);
-    if (!obsSp) add('MISSING', 'Observability consent', `the observability API has no service principal: az ad sp create --id ${OBSERVABILITY_APP_ID}`);
-    else add(consented(obsSp.id).includes(OTEL_WRITE) ? 'ok' : 'MISSING', 'Observability consent', consented(obsSp.id).includes(OTEL_WRITE) ? OTEL_WRITE : `${OTEL_WRITE} is not consented tenant-wide`);
-  }
 
   return {
     rows,
@@ -353,7 +328,6 @@ export async function check(g, ids, o) {
       sponsorGroupId: o.sponsorGroup ?? null,
       github: o.repo ? { repository: o.repo, environment: o.environment } : null,
       inheritedScopes: needGraph,
-      observability: o.observability,
       checkedUtc: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
     },
   };
@@ -433,6 +407,9 @@ export async function main(argv, deps = {}) {
       log('  gh variable set AGENT_DISPLAY_NAME --body "<the agent\'s display name>"');
       if (h.github) log(`Create the GitHub environment "${h.github.environment}" in ${h.github.repository}; the federated credential trusts only that environment.`);
       if (!o.identity) log('After the first run, set AGENT_IDENTITY_ID to the id it reports, and run this again with --identity <id>.');
+      // An Entra agent identity alone is not an Agent 365 agent, and S2S telemetry from an
+      // unregistered identity is refused.
+      else log('Register the identity with Agent 365 so its telemetry is accepted: a365 setup all --agent-registration-only');
       return EXIT.ok;
     }
 
