@@ -300,7 +300,7 @@
     {
       "path": "kit/.a365-kit/KIT-VERSION.json",
       "bytes": 747,
-      "sha256": "097a6247af67a2f19c47cb5bb6bbe7c05ed5d78aa05a945e67c94c2fe77e9a32"
+      "sha256": "44c29d2b07bbf4194d3f632071025f54427574942c9409e9de07de913577b642"
     },
     {
       "path": "kit/.a365-kit/lib/graph.mjs",
@@ -324,8 +324,8 @@
     },
     {
       "path": "kit/.a365-kit/NOTICE.md",
-      "bytes": 40095,
-      "sha256": "4cf634a238e87329aa6571b8845a9d7d21fdba4ae6605af1d2fe8b6328b04801"
+      "bytes": 40149,
+      "sha256": "90961cc6e56b8f89b45eddbfa8b3fe557e288442ecc866e637fc74792a0b2f78"
     },
     {
       "path": "kit/.a365-kit/register-agent.mjs",
@@ -1514,8 +1514,8 @@
     },
     {
       "path": "examples/python-teammate/app/host_agent_server.py",
-      "bytes": 8985,
-      "sha256": "83dce85c3ab4da86a89d0bd7f7492b5fa0ea5e86a02210bec21d1d0040ebf6ff"
+      "bytes": 9343,
+      "sha256": "6379d50677978b51143e2f12302d4eb1f79f45b82e9fa388d0255bf1547817c5"
     },
     {
       "path": "examples/python-teammate/app/mcp_tool_registration_service.py",
@@ -1524,13 +1524,13 @@
     },
     {
       "path": "examples/python-teammate/app/observability_bootstrap.py",
-      "bytes": 2148,
-      "sha256": "a44e3670522f57d08ec9a4e1df5ee853974e1716b058905af05ecd34f5a9db47"
+      "bytes": 2434,
+      "sha256": "3078a019d58bf57b26df0c11c05f4327dcf3e4f147ec33418a1cee286167f670"
     },
     {
       "path": "examples/python-teammate/app/observability_tokens.py",
-      "bytes": 5311,
-      "sha256": "d7d7916fd50639e0d1d4fa32461616129fe59efeddcdc48bb2f6630439adbf4b"
+      "bytes": 5304,
+      "sha256": "f63e7d67d636bfe6be8c59f6cdc84bbf5bcd89cab33510c1d2707000776407ca"
     },
     {
       "path": "examples/python-teammate/demo.py",
@@ -1539,33 +1539,33 @@
     },
     {
       "path": "examples/python-teammate/main_probe.py",
-      "bytes": 1779,
-      "sha256": "8cd8e898fd6ea1aec48e25f12c19ca19d44f8aa33e7eb85893eb7684fb5fef1e"
+      "bytes": 1748,
+      "sha256": "483829159f4137ab97e3db36ceea930ae6e2e06bb7cac46dca27b04624f3c136"
     },
     {
       "path": "examples/python-teammate/pyproject.toml",
-      "bytes": 727,
-      "sha256": "c7d686611f19872721a7465ff8da033f62893bb0740e6c29803edf4a901bbac0"
+      "bytes": 731,
+      "sha256": "96010bbfc4cd6b98dbeb85dcd9cb9c310fefb42108c0b2536fed13ab0362553d"
     },
     {
       "path": "examples/python-teammate/README.md",
-      "bytes": 2341,
-      "sha256": "cabb3cf1b2a85b4c7754d0f732738bf6ef14f43c5b2c8a5b70c029b9104af0a4"
+      "bytes": 2543,
+      "sha256": "ba62adc186ab245ebbf04b433d4993df010b42cf1d9401660cdb534f389756fe"
     },
     {
       "path": "examples/python-teammate/requirements-lock.txt",
-      "bytes": 2720,
-      "sha256": "7e23f174b2de4f8757e7490836588f786d1709f26fd12427aced97c1d0835e82"
+      "bytes": 2752,
+      "sha256": "9f12978f0fd30919cf00c9b74a9d97298ba1c328adac6b76555f4506054e67e9"
     },
     {
       "path": "examples/python-teammate/requirements.txt",
-      "bytes": 476,
-      "sha256": "43d3e260bedff3c481e701a5824b2e4f8f3c9a17a94677fae9696d5889bfb1ac"
+      "bytes": 480,
+      "sha256": "1ec889f01d23d92fc23c38f97c6c32f19bdbb00ebb3df82f82f860ae3d85f545"
     },
     {
       "path": "examples/python-teammate/run_offline.py",
-      "bytes": 3507,
-      "sha256": "7891f90f47fafa7ce18ecc670bbc2b93b863b225194b925fee6750ec6c660c99"
+      "bytes": 3510,
+      "sha256": "054c5daff3acf02eb8196fd76208d384c55838c03c4af3cc320243f6407bcc2d"
     },
     {
       "path": "examples/python-teammate/tests/test_main_entry.py",
@@ -1579,8 +1579,8 @@
     },
     {
       "path": "examples/python-teammate/tests/test_python_contracts.py",
-      "bytes": 25123,
-      "sha256": "8c6c3c3ef6491d9bab9e36331159cda550caf86739c25270e2f8ce2ad1381271"
+      "bytes": 26215,
+      "sha256": "0e0dee89927a7ff34c53a62b39a310700990b10f30109efe9c4886290b4b4b89"
     },
     {
       "path": "examples/rust-tool-agent/.env.example",
@@ -1664,8 +1664,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 33521,
-      "sha256": "7b7ef9335b150e2bb6660c37ff19bb8a57efdbe4312e0b507d098b0b971a458b"
+      "bytes": 33533,
+      "sha256": "4e2ae5b4972124586d2bd8221cbc8314280789717b3231d8d2f092aeb5466cce"
     },
     {
       "path": "GUIDE.md",
@@ -1674,8 +1674,8 @@
     },
     {
       "path": "NOTICE.md",
-      "bytes": 40095,
-      "sha256": "4cf634a238e87329aa6571b8845a9d7d21fdba4ae6605af1d2fe8b6328b04801"
+      "bytes": 40149,
+      "sha256": "90961cc6e56b8f89b45eddbfa8b3fe557e288442ecc866e637fc74792a0b2f78"
     },
     {
       "path": "CONTRIBUTING.md",

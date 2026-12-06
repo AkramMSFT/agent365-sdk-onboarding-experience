@@ -22,8 +22,8 @@ from microsoft_agents.hosting.core import AgentApplication, MemoryStorage, Route
 from microsoft_agents_a365.notifications import AgentNotification
 
 from agent_interface import AgentInterface
-from observability_bootstrap import Agents16BaggageMiddleware, shutdown_observability
-from observability_tokens import TOKEN_STORE
+from observability_bootstrap import HostingBaggageMiddleware, shutdown_observability
+from observability_tokens import OBS_TOKENS, runtime_identity
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +49,7 @@ class GenericAgentHost:
             raise ValueError("Configure the SERVICE_CONNECTION client ID before starting")
         self.auth_configuration.ANONYMOUS_ALLOWED = False
         self._adapter = CloudAdapter(connection_manager=self.connection_manager)
-        self._adapter.use(Agents16BaggageMiddleware())
+        self._adapter.use(HostingBaggageMiddleware())
 
         async def on_turn_error(context, error):
             logger.error("Agent turn failed", exc_info=(type(error), error, error.__traceback__))
@@ -76,10 +76,16 @@ class GenericAgentHost:
     def create_application(self) -> web.Application:
         return self._app
 
-    def _register_turn(self, context) -> None:
-        TOKEN_STORE.register_turn(
-            context, self.agent_application.auth, self.auth_handler_name
-        )
+    async def _prefetch_telemetry_token(self, context) -> None:
+        identity = runtime_identity(context)
+        if identity is None:
+            return
+        agent_id, tenant_id = identity
+        try:
+            await OBS_TOKENS.prefetch(self.connection_manager, tenant_id, agent_id)
+        except Exception as error:
+            # Telemetry must never cost the user a reply.
+            logger.warning("Observability token unavailable (%s)", type(error).__name__)
 
     def _setup_handlers(self) -> None:
         handlers = [self.auth_handler_name]
@@ -91,7 +97,7 @@ class GenericAgentHost:
             auth_handlers=handlers,
         )
         async def on_notification(context, state, notification):
-            self._register_turn(context)
+            await self._prefetch_telemetry_token(context)
             kind = notification.notification_type
             if notification.email is not None:
                 payload = notification.email.model_dump(by_alias=True)
@@ -113,7 +119,7 @@ class GenericAgentHost:
             ConversationUpdateTypes.MEMBERS_ADDED, auth_handlers=handlers
         )
         async def on_members_added(context, state):
-            self._register_turn(context)
+            await self._prefetch_telemetry_token(context)
             for member in context.activity.members_added or []:
                 if member.id != context.activity.recipient.id:
                     await context.send_activity("Hello! I can help you today.")
@@ -122,13 +128,13 @@ class GenericAgentHost:
             ActivityTypes.installation_update, auth_handlers=handlers
         )
         async def on_installation_update(context, state):
-            self._register_turn(context)
+            await self._prefetch_telemetry_token(context)
             if context.activity.action == "add":
                 await context.send_activity("Thank you for hiring me!")
 
         @self.agent_application.activity(ActivityTypes.message, auth_handlers=handlers)
         async def on_message(context, state):
-            self._register_turn(context)
+            await self._prefetch_telemetry_token(context)
             await context.send_activity("Got it — working on it…")
             await context.send_activity(Activity(type=ActivityTypes.typing))
 
@@ -153,7 +159,6 @@ class GenericAgentHost:
                     await typing_task
 
     async def _lifetime(self, app):
-        TOKEN_STORE.bind_loop()
         try:
             await self._agent.initialize()
             yield
@@ -197,7 +202,7 @@ class GenericAgentHost:
             try:
                 await self._agent.cleanup()
             finally:
-                await TOKEN_STORE.aclose()
+                OBS_TOKENS.clear()
 
 
 def create_and_run_host(agent_class: Type[AgentInterface]) -> None:

@@ -1,17 +1,23 @@
 from __future__ import annotations
 
 import asyncio
-import concurrent.futures
+import base64
+import json
 import logging
 import threading
 import time
-from collections import OrderedDict
-from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
-from microsoft.opentelemetry.a365.runtime import get_observability_authentication_scope
+import msal
 
 logger = logging.getLogger(__name__)
+
+OBSERVABILITY_APP_ID = "9b975845-388f-4429-889e-eab1ef63949c"
+OBSERVABILITY_SCOPE = f"api://{OBSERVABILITY_APP_ID}/.default"
+OBSERVABILITY_AUDIENCES = {f"api://{OBSERVABILITY_APP_ID}", OBSERVABILITY_APP_ID}
+SERVE_SKEW_SECONDS = 60
+REFRESH_SKEW_SECONDS = 300
+FAILURE_BACKOFF_SECONDS = 60
 
 
 def access_token(response: Any) -> str | None:
@@ -28,115 +34,87 @@ def runtime_identity(context: Any) -> tuple[str, str] | None:
     return agent_id, tenant_id
 
 
-@dataclass(frozen=True)
-class _Binding:
-    context: Any
-    authorization: Any
-    handler: str
-    expires_at: float
+def _acquire(tenant_id: str, agent_id: str, assertion: str) -> dict:
+    app = msal.ConfidentialClientApplication(
+        agent_id,
+        client_credential={"client_assertion": lambda: assertion},
+        authority=f"https://login.microsoftonline.com/{tenant_id}",
+    )
+    return app.acquire_token_for_client(scopes=[OBSERVABILITY_SCOPE])
 
 
-class TurnTokenStore:
-    def __init__(self, *, timeout: float = 15, ttl: float = 1800, capacity: int = 512):
-        self.timeout = timeout
-        self.ttl = ttl
-        self.capacity = capacity
+def _claims(token: str) -> dict:
+    payload = token.split(".")[1]
+    return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+
+
+class AppTokenResolver:
+    """App-only observability tokens per agent identity, for export over the S2S route.
+
+    The S2S route rejects delegated tokens, so telemetry never uses the turn's user token.
+    The hosting connection, which holds the blueprint credential, issues an FMI assertion for
+    the turn's agent identity, and the identity exchanges it for an Observability API token.
+    The exporter calls `resolve` synchronously on its own thread, so each turn awaits
+    `prefetch` first and `resolve` only reads the cache.
+    """
+
+    def __init__(self, acquire: Callable[[str, str, str], dict] = _acquire, clock: Callable[[], float] = time.time):
+        self._acquire = acquire
+        self._clock = clock
+        self._tokens: dict[tuple[str, str], tuple[str, float]] = {}
+        self._failures: dict[tuple[str, str], float] = {}
         self._lock = threading.Lock()
-        self._loop: asyncio.AbstractEventLoop | None = None
-        self._bindings: OrderedDict[tuple[str, str], _Binding] = OrderedDict()
-        self._pending: set[concurrent.futures.Future] = set()
-        self._tasks: set[asyncio.Task] = set()
-
-    def bind_loop(self) -> None:
-        loop = asyncio.get_running_loop()
-        with self._lock:
-            if self._loop is not None and self._loop is not loop and self._loop.is_running():
-                raise RuntimeError("A token store cannot serve two live host loops")
-            self._loop = loop
-
-    def register_turn(self, context: Any, authorization: Any, handler: str | None) -> bool:
-        identity = runtime_identity(context)
-        if identity is None or not handler or authorization is None:
-            return False
-        now = time.monotonic()
-        with self._lock:
-            if self._loop is None or not self._loop.is_running():
-                return False
-            expired = [key for key, binding in self._bindings.items() if binding.expires_at <= now]
-            for key in expired:
-                del self._bindings[key]
-            self._bindings[identity] = _Binding(context, authorization, handler, now + self.ttl)
-            self._bindings.move_to_end(identity)
-            while len(self._bindings) > self.capacity:
-                self._bindings.popitem(last=False)
-        return True
-
-    async def _exchange(self, binding: _Binding) -> str | None:
-        if self._loop is not asyncio.get_running_loop():
-            return None
-        task = asyncio.current_task()
-        self._tasks.add(task)
-        try:
-            response = await binding.authorization.exchange_token(
-                binding.context, get_observability_authentication_scope(), binding.handler
-            )
-            return access_token(response)
-        finally:
-            self._tasks.discard(task)
 
     def resolve(self, agent_id: str, tenant_id: str) -> str | None:
-        try:
-            current_loop = asyncio.get_running_loop()
-        except RuntimeError:
-            current_loop = None
-        with self._lock:
-            loop = self._loop
-            binding = self._bindings.get((agent_id, tenant_id))
-            if (
-                loop is None
-                or not loop.is_running()
-                or loop.is_closed()
-                or loop is current_loop
-                or binding is None
-                or binding.expires_at <= time.monotonic()
-            ):
-                return None
-            coroutine = self._exchange(binding)
-            try:
-                future = asyncio.run_coroutine_threadsafe(coroutine, loop)
-            except RuntimeError:
-                coroutine.close()
-                return None
-            self._pending.add(future)
-        try:
-            return future.result(timeout=self.timeout)
-        except Exception as error:
-            future.cancel()
-            logger.warning("Observability token unavailable (%s)", type(error).__name__)
-            return None
-        finally:
-            with self._lock:
-                self._pending.discard(future)
+        return self._cached(agent_id, tenant_id, SERVE_SKEW_SECONDS)
 
-    async def aclose(self) -> None:
+    def _cached(self, agent_id: str, tenant_id: str, skew: float) -> str | None:
+        if not agent_id or not tenant_id:
+            return None
         with self._lock:
-            self._loop = None
-            pending = tuple(self._pending)
-            self._bindings.clear()
-        for future in pending:
-            future.cancel()
-        # Yield so callbacks already queued from other threads can create or cancel their tasks.
-        await asyncio.sleep(0)
-        await asyncio.sleep(0)
-        tasks = tuple(self._tasks)
-        for task in tasks:
-            task.cancel()
-        if tasks:
-            await asyncio.gather(*tasks, return_exceptions=True)
+            cached = self._tokens.get((tenant_id.lower(), agent_id.lower()))
+        return cached[0] if cached and self._clock() < cached[1] - skew else None
+
+    async def prefetch(self, connection_manager: Any, tenant_id: str, agent_id: str) -> None:
+        if not tenant_id or not agent_id or self._cached(agent_id, tenant_id, REFRESH_SKEW_SECONDS):
+            return
+        key = (tenant_id.lower(), agent_id.lower())
         with self._lock:
-            self._pending.clear()
+            retry_after = self._failures.get(key)
+        if retry_after and self._clock() < retry_after:
+            return
+        try:
+            connection = connection_manager.get_default_connection()
+            assertion = await connection.get_agentic_application_token(tenant_id, agent_id)
+            if not assertion:
+                raise RuntimeError("the hosting connection issued no assertion for this agent identity")
+            result = await asyncio.to_thread(self._acquire, tenant_id, agent_id, assertion)
+            token = result.get("access_token")
+            if not token:
+                raise RuntimeError(f"token request failed: {result.get('error')}")
+            claims = _claims(token)
+            if "scp" in claims:
+                raise RuntimeError("the token is delegated, which the S2S route rejects")
+            client = str(claims.get("azp") or claims.get("appid") or "").lower()
+            if client != agent_id.lower() or str(claims.get("tid", "")).lower() != tenant_id.lower():
+                raise RuntimeError("the token's client or tenant does not match the exporting agent")
+            if str(claims.get("aud", "")) not in OBSERVABILITY_AUDIENCES:
+                raise RuntimeError("the token's audience is not the Observability API")
+            expires_at = float(claims.get("exp") or self._clock() + float(result.get("expires_in", 0)))
+            with self._lock:
+                self._tokens[key] = (token, expires_at)
+                self._failures.pop(key, None)
+        except Exception:
+            with self._lock:
+                self._failures[key] = self._clock() + FAILURE_BACKOFF_SECONDS
+            raise
+
+    def clear(self) -> None:
+        with self._lock:
+            self._tokens.clear()
+            self._failures.clear()
 
 
 # Shared by the host and the exporter: import it from this module, never from __main__.
-TOKEN_STORE = TurnTokenStore()
-token_resolver = TOKEN_STORE.resolve
+OBS_TOKENS = AppTokenResolver()
+token_resolver = OBS_TOKENS.resolve

@@ -267,7 +267,7 @@ An audit of the bundled skills against the released SDKs found instructions and 
 
 From kit 0.3.0 the .NET observability row is retired: upstream v1.1.0 adopted the `o.Agent365.*` property path and an app-only token resolver, and no longer injects `IExporterTokenCache<AgenticTokenStruct>`.
 
-What this repository does **not** carry from that audit: the pinned Python Agents 1.6 profile and the rule that only that profile is generated for Python AI Teammates. Those are a policy about which frameworks to support, not defects, so they stay out of Microsoft's text. The profile ships as the runnable `examples/python-teammate` and as kit-authored guidance in `shared/local-runtime-lessons.md`, which the skills point to.
+What this repository does **not** carry from that audit: the pinned Python Agents profile (1.6 at the time; the example moved to 1.10 in kit 0.3.0) and the rule that only that profile is generated for Python AI Teammates. Those are a policy about which frameworks to support, not defects, so they stay out of Microsoft's text. The profile ships as the runnable `examples/python-teammate` and as kit-authored guidance in `shared/local-runtime-lessons.md`, which the skills point to.
 
 ### 19. Guarded setup and the observability permission
 
