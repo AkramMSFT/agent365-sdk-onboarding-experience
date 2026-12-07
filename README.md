@@ -55,7 +55,7 @@ Each path works somewhere, but none works everywhere, so trying the skills often
 
 | | Why |
 |---|---|
-| **.NET SDK 10** | the `a365` CLI is a .NET global tool, so you need the SDK, not just the runtime. 8 still runs it, but its support ended in November 2026 and Microsoft's skills expect 10 |
+| **.NET SDK 10** | the `a365` CLI is a .NET global tool, so you need the SDK, not just the runtime. Microsoft's skills require 10, since .NET 8 support ended in November 2026 |
 | **`a365` CLI** | creates the blueprint and Entra identity |
 | **Azure CLI**, signed in | tenant sign-in and app registration |
 | **Node.js 18+** | runs the kit's prerequisite check, validators and tools |
@@ -121,23 +121,32 @@ Everything else is generated during onboarding. Do not invent blueprint ids, sec
 
 ### Roles you need
 
-**A Global Administrator can do every step alone**, and setup then grants consent in the same run. Running the kit itself needs no role. To split the work, these are the least roles each step needs:
+**Registering an agent, its telemetry and publishing it need no Global Administrator** with `a365` CLI 2.0 or later. Running the kit itself needs no role. These are the least roles each step needs:
 
 | Step | Minimum role |
 |---|---|
 | Install the kit, start your CLI, check the tenant | None |
-| Register: blueprint, agent identity and the default OBO grants | Agent ID Developer |
-| Register: tenant-wide consent for the blueprint's permissions | Cloud Application Administrator or Application Administrator, who opens the links setup prints |
+| Register: blueprint, its client secret, agent identity and registration | Agent ID Administrator; Agent ID Developer when no client secret is added |
+| Register: tenant-wide consent for the blueprint's permissions | AI Administrator, Cloud Application Administrator or Application Administrator, who opens the link setup prints |
 | Register: S2S grants, only with `--authmode s2s` | Application Administrator |
 | Work IQ and Teams permissions: `a365 setup permissions mcp` and `bot` | Global Administrator |
 | Upload and activate in the Microsoft 365 admin center | AI Administrator |
 | Purview DLP | Cloud Application Administrator, and a Purview role such as Compliance Administrator for the policy |
 
-Microsoft's Agent 365 pages name a Global Administrator for consent, because that is the only role the `a365` CLI checks for before granting it itself. Microsoft Entra documents the narrower consent roles above. The kit's end-to-end runs used a Global Administrator, so if a narrower role is refused, ask one. The [guide](GUIDE.md#roles-who-can-do-each-step) gives the role for every step.
+Verified live: an account with Agent ID Administrator and AI Administrator, and none of Global, Application, Cloud Application or Privileged Role Administrator, ran `a365 setup all`, granted the consent from the printed link and exported telemetry.
 
-**An IAM team owns the blueprint**, with the `iam-provisioning` add-on: the developer needs no Entra role, only admin access to the GitHub repository. The IAM team needs Agent ID Developer, and a Cloud Application Administrator or Application Administrator grants consent once per blueprint. A Global Administrator can do the IAM team's part alone. See [`docs/IAM-PROVISIONING.md`](docs/IAM-PROVISIONING.md).
+- `a365 setup all` adds a client secret to the blueprint, and Microsoft Entra requires Agent ID Administrator for that; Agent ID Developer can add only federated credentials. Microsoft's CLI reference names Agent ID Developer as the minimum, which has not been tried on its own.
+- If the tenant setting **Users can create agent blueprints** is on, any user can create a blueprint.
+- Whoever creates a blueprint becomes its owner, and owners can create agent identities for it with no Agent ID role.
+- Before CLI 2.0 the CLI created agent identities with tenant-wide permissions on its own app, so in practice a Global Administrator ran setup. Update with `dotnet tool update -g Microsoft.Agents.A365.DevTools.Cli`.
+- Microsoft's Agent 365 pages name a Global Administrator for consent, because that is the role the CLI checks before granting consent itself; with any other role it prints the link. Microsoft Entra documents the narrower roles above.
+- Microsoft documents a Global Administrator for `a365 setup permissions mcp` and `bot`; a narrower role has not been tried.
 
-Sources: Microsoft's [CLI setup reference](https://learn.microsoft.com/en-us/microsoft-agent-365/developer/reference/cli/setup), [Create an agent identity blueprint](https://learn.microsoft.com/en-us/entra/agent-id/create-blueprint), [Grant tenant-wide admin consent](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent) and [agent administrator roles](https://learn.microsoft.com/en-us/microsoft-365/admin/manage/agent-roles-perms).
+The [guide](GUIDE.md#roles-who-can-do-each-step) gives the role for every step.
+
+**An IAM team owns the blueprint**, with the `iam-provisioning` add-on: the developer needs no Entra role, only admin access to the GitHub repository. The IAM team needs Agent ID Developer, since the blueprint uses a federated credential and no secret, and an AI Administrator, Cloud Application Administrator or Application Administrator grants consent once per blueprint. See [`docs/IAM-PROVISIONING.md`](docs/IAM-PROVISIONING.md).
+
+Sources: Microsoft's [CLI setup reference](https://learn.microsoft.com/en-us/microsoft-agent-365/developer/reference/cli/setup), [CLI changelog](https://github.com/microsoft/Agent365-devTools/blob/main/CHANGELOG.md), [Create an agent identity blueprint](https://learn.microsoft.com/en-us/entra/agent-id/create-blueprint), [Grant tenant-wide admin consent](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent) and [agent administrator roles](https://learn.microsoft.com/en-us/microsoft-365/admin/manage/agent-roles-perms).
 
 ## Quick start
 

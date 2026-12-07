@@ -127,8 +127,8 @@ export function plan(o) {
   say('its pipeline creates agent identities as the blueprint, with no secret, through GitHub.');
   say('');
   say('Roles: steps 1 to 4 need Agent ID Developer, which covers blueprints the person creates, or');
-  say('Agent ID Administrator. Step 5 needs a Cloud Application Administrator or Application');
-  say('Administrator, the roles Microsoft Entra names for consent on a blueprint. A Global');
+  say('Agent ID Administrator. Step 5 needs an AI Administrator, Cloud Application Administrator or');
+  say('Application Administrator, the roles Microsoft Entra names for consent on a blueprint. A Global');
   say('Administrator can run every step.');
   say('');
   say('1. Create the blueprint, with its sponsor and a human owner');
@@ -166,8 +166,8 @@ export function plan(o) {
   say('');
   const consentScopes = scopes.map(s => `${GRAPH}/${s}`);
   say('5. Grant tenant-wide consent, in one of two ways');
-  say('  A. A Cloud Application Administrator or Application Administrator opens this link, reviews');
-  say('     the scopes and accepts:');
+  say('  A. An AI Administrator, Cloud Application Administrator or Application Administrator opens');
+  say('     this link, reviews the scopes and accepts:');
   say('     ' + adminConsentUrl(t, o.blueprintAppId ?? '<blueprint appId>', consentScopes));
   say('  B. The same administrator posts the grants directly, once per resource. An app holding');
   say('     DelegatedPermissionGrant.ReadWrite.All could do this unattended, but it could then consent');

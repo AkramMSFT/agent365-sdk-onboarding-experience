@@ -54,6 +54,15 @@ Purview protected-app location. Record how each value was obtained.
   Do not inspect the app registration with `az rest`, `az ad` or Graph queries.
 - To see what is already in place, run `node .a365-kit/status.mjs`. It reads the project and,
   when `az` is signed in, the tenant, and changes nothing.
+- `a365 setup all --dry-run` lists a "create managed identity" step, but setup creates no
+  managed identity unless the configuration asks it to create Azure hosting. It is not a reason
+  to avoid `a365 setup all` or to run its steps one by one.
+- `a365 setup all --agent-registration-only` registers an agent identity that already exists;
+  it does not create one. Without an identity, run `a365 setup all`.
+- Setup prints an admin consent link when the signed-in account cannot grant consent itself.
+  After an administrator approves it, the browser may end on an error page; the consent is
+  recorded all the same. Check with `a365 query-entra blueprint-scopes`, which lists the
+  permissions granted to the blueprint, rather than asking for the link to be approved again.
 - A registered blueprint agent or AI Teammate needs no `Agent365.Observability.OtelWrite`
   permission or admin consent for telemetry. A `maven-prod` consent message from an
   older CLI is not a blocker, and setup is not incomplete because of it. Use the

@@ -66,7 +66,7 @@ This checks every prerequisite, prints the exact install command for anything mi
 
 > **Windows:** use your normal interactive PowerShell for onboarding. Approve OS elevation only for installers that require it; elevated sessions can use a different profile, PATH or sign-in context.
 
-**Required:** Node.js 18+, .NET SDK 10 (not just the runtime; 8 still runs the CLI), the `a365` CLI, Azure CLI, Git, and your chosen coding CLI.
+**Required:** Node.js 18+, .NET SDK 10 (not just the runtime), the `a365` CLI, Azure CLI, Git, and your chosen coding CLI.
 **Also needed:** a Microsoft Agent 365 tenant with developer access.
 
 **New Python AI Teammates:** the verified generated profile requires **Python 3.12** and the pinned Agent Framework/Agents SDK dependencies in its reference. Other Python framework examples are migration references, not verified scaffolds for that matrix. Existing apps should not be silently migrated. The Python host keeps `/api/messages` authenticated even in Development; unsigned AgentsPlayground requests return 401.
@@ -258,6 +258,8 @@ Skip the entry point and ask directly:
 | Prereq check passes, then a tool is missing mid-run | PATH was updated after your terminal started. Open a new terminal. |
 | `a365 setup all` returns 403 or "tenant not ready" | The one-time tenant prerequisite has not been run. Ask an admin for `a365 setup requirements`. |
 | `dotnet tool install` fails | You have the .NET **runtime**, not the **SDK**. Install the SDK 10. |
+| The consent link ends on an error page after the administrator approves it | The consent is recorded all the same. Check with `a365 query-entra blueprint-scopes`. |
+| `npm install` fails with `ECONNRESET` | Seen on a machine running the Global Secure Access client. Retry with `npm install --maxsockets=1 --fetch-retries=5`, or pause the client. |
 | The CLI doesn't recognise the trigger phrase | The kit is not at your project root, or you started the CLI from a different folder. Re-run `agent365-kit` to confirm the layout. |
 | A skill stops asking for the detection cache | Run `a365-setup` to completion first; it writes `.a365-workspace-detection.local.json`. |
 | A Claude Code session won't end, citing a validator | That is intentional. The validator found the wiring incomplete; read its reason and fix it. |

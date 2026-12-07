@@ -111,10 +111,12 @@ internal sealed class Agent365Runtime : IAsyncDisposable
 
         // Telemetry is exported over the S2S route with an app-only token issued to the child agent
         // identity. The route rejects delegated tokens, including the operator's OBO token.
+        // Offline storage is off so a restart cannot replay records stored for an older route.
         builder.UseMicrosoftOpenTelemetry(options =>
         {
             options.Exporters = ExportTarget.Agent365;
             options.Agent365.UseS2SEndpoint = true;
+            options.Agent365.DisableOfflineStorage = true;
             options.Agent365.TokenResolver = (agentId, tenantId) =>
             {
                 if (agentId != Required(config, "Agent365Observability:AgentId") || tenantId != tokens.TenantId)

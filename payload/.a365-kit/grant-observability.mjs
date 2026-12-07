@@ -205,7 +205,7 @@ export async function main(argv, deps = {}) {
       // resolveIds guarantees an identity id, and a blueprint appId whenever its object id is unknown.
       const principals = principalsFor(o, ids).map(p => (GUID.test(p.id ?? '') ? p : { label: p.label, appId: ids.blueprintAppId }));
       if (o.delegated && GUID.test(ids.blueprintAppId ?? '')) {
-        log('Delegated consent: a Cloud Application Administrator, Application Administrator or Global Administrator opens this link, signs in and accepts:');
+        log('Delegated consent: an AI Administrator, Cloud Application Administrator, Application Administrator or Global Administrator opens this link, signs in and accepts:');
         log('  ' + consentUrl(ids.tenant, ids.blueprintAppId));
       } else if (o.delegated) {
         log('Delegated consent: the blueprint appId is unknown, so no consent link can be built. Pass --blueprint-app-id.');
@@ -289,7 +289,7 @@ export async function main(argv, deps = {}) {
     for (const f of failures) err(`Could not grant ${f.what}: ${f.error.message}`);
     if (failures.some(f => f.error instanceof GraphError && [401, 403].includes(f.error.status))) {
       err('The signed-in account lacks the role for this. Hand these to an administrator instead:');
-      if (state.delegated && !state.delegated.granted) err('  Cloud Application Administrator, Application Administrator or Global Administrator, open and accept: ' + consentUrl(ids.tenant, ids.blueprintAppId));
+      if (state.delegated && !state.delegated.granted) err('  AI Administrator, Cloud Application Administrator, Application Administrator or Global Administrator, open and accept: ' + consentUrl(ids.tenant, ids.blueprintAppId));
       const rolePrincipals = failures.filter(f => f.principal).map(f => f.principal);
       if (rolePrincipals.length) {
         err('  Application Administrator or Global Administrator, in PowerShell:');

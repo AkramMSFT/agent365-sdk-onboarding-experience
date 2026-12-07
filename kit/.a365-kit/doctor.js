@@ -106,16 +106,11 @@ const CHECKS = [
   },
   {
     key: 'dotnet',
-    label: '.NET SDK 8+ (10 recommended)',
+    label: '.NET SDK 10+',
     required: true,
-    why: 'The a365 CLI ships as a .NET global tool. SDK, not just runtime.',
+    why: 'The a365 CLI ships as a .NET global tool, and Microsoft\'s skills require SDK 10 since .NET 8 support ended in November 2026.',
     probe: () => probe('dotnet --version').then(firstVersion),
-    // The CLI still runs on 8, so 8 and 9 pass with advice rather than block a working setup.
-    ok: v => majorOf(v) >= 8,
-    advice: v => (majorOf(v) < 10
-      ? '.NET 8 support ended in November 2026 and Microsoft\'s skills now expect .NET SDK 10: '
-        + (isWin ? 'winget install --id Microsoft.DotNet.SDK.10 -e' : 'brew install --cask dotnet-sdk')
-      : null),
+    ok: v => majorOf(v) >= 10,
     install: isWin
       ? 'winget install --id Microsoft.DotNet.SDK.10 -e'
       : 'brew install --cask dotnet-sdk   # or https://dot.net/download',

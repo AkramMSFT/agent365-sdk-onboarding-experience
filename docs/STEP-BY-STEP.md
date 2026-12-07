@@ -28,11 +28,11 @@ The phrases work verbatim in every supported CLI. Type them exactly; the skills 
 
 ---
 
-A Global Administrator can do every stage alone. Each stage below names the least roles it needs when the work is split; the [guide](../GUIDE.md#roles-who-can-do-each-step) has them all in one table.
+Registering an agent, its telemetry and publishing it need no Global Administrator. Each stage below names the least roles it needs; the [guide](../GUIDE.md#roles-who-can-do-each-step) has them all in one table.
 
 ## Stage 1: Register
 
-**Minimum role:** Agent ID Developer. A Cloud Application Administrator or Application Administrator then opens the consent links setup prints, and S2S grants need an Application Administrator. As a Global Administrator, setup does it all in one run.
+**Minimum role:** Agent ID Administrator, because setup adds a client secret to the blueprint. An AI Administrator, Cloud Application Administrator or Application Administrator then opens the consent link setup prints, and S2S grants need an Application Administrator. As a Global Administrator, setup does it all in one run.
 
 **Say:** *Onboard this agent to Agent 365.*
 
@@ -153,7 +153,7 @@ Every skill is idempotent. Saying a phrase again on a half-done project finishes
 
 | When | Command | Minimum role | Why the CLI can't |
 |---|---|---|---|
-| Stage 1, registration | `a365 setup all …` (copy from the prompt) | Agent ID Developer | Signs in through the Windows broker, which needs a real window |
+| Stage 1, registration | `a365 setup all …` (copy from the prompt) | Agent ID Administrator | Signs in through the Windows broker, which needs a real window |
 | Stage 2, blueprint path | `a365 setup permissions bot` | Global Administrator | Same broker, for the OAuth2 grant, plus a `y/N` prompt |
 | Stage 2, both paths | `a365 publish` (`--aiteammate true` on the blueprint path) | None | Block-buffers its output under chat tools and looks hung |
 | Stage 2 and 3 | Teams Developer Portal, admin center, Purview | As in each stage | Portal-only; no API exists |

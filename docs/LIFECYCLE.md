@@ -39,7 +39,7 @@ Two commands are **always yours to run**, never the CLI agent's: `a365 setup all
 
 ### A1. Tools on your machine
 
-Node.js 18+, .NET SDK 10 (the SDK, not just the runtime; 8 still runs the CLI), the `a365` CLI, Azure CLI, Git, your coding CLI, and Python or Node.js for your agent. `devtunnel` if you will expose a local agent.
+Node.js 18+, .NET SDK 10 (the SDK, not just the runtime), the `a365` CLI, Azure CLI, Git, your coding CLI, and Python or Node.js for your agent. `devtunnel` if you will expose a local agent.
 
 ```bash
 dotnet tool install -g Microsoft.Agents.A365.DevTools.Cli

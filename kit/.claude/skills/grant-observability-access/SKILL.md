@@ -89,7 +89,8 @@ and Agent ID creation. Tell the user, verbatim, filling in the options:
 
 > An administrator runs this in a terminal in this folder. The application role needs an
 > Application Administrator or Global Administrator; the delegated consent, when asked for,
-> needs a Cloud Application Administrator, Application Administrator or Global Administrator.
+> needs an AI Administrator, Cloud Application Administrator, Application Administrator or Global
+> Administrator.
 >
 > ```
 > az login --tenant <tenantId from a365.config.json>

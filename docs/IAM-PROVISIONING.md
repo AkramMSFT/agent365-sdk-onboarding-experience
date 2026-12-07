@@ -13,7 +13,7 @@ The kit's tools use only documented Microsoft Graph endpoints.
 | Blueprint, sponsor group, human owner and blueprint principal | IAM team | Agent ID Developer | Once per blueprint |
 | Federated credential that trusts one GitHub repository and environment | IAM team | Agent ID Developer | Once per blueprint |
 | Permissions agents inherit | IAM team | Agent ID Developer | Once per blueprint |
-| Tenant-wide consent for those permissions | IAM team | Cloud Application Administrator or Application Administrator | Once per blueprint |
+| Tenant-wide consent for those permissions | IAM team | AI Administrator, Cloud Application Administrator or Application Administrator | Once per blueprint |
 | Readiness check | IAM team | Global Reader | Once per blueprint |
 | Project configuration, the workflow and its variables | Engineering | None in Entra; admin access to the GitHub repository | Once per project |
 | Agent identity | Engineering's pipeline | None: it signs in as the blueprint | Every agent |
@@ -26,13 +26,13 @@ A Global Administrator can do every IAM step alone; the roles above let the work
 
 Consent is the step that usually needs an administrator, and here it happens once per blueprint: every agent identity the pipeline creates afterwards inherits the consented permissions with no further approval. Telemetry needs no permission: each agent exports over the S2S route with an app-only token issued to its own identity.
 
-Microsoft's Agent 365 pages name a Global Administrator for consent, because the `a365` CLI grants consent itself only when it detects that role. Microsoft Entra's Agent ID documentation names a Cloud Application Administrator or Application Administrator for Microsoft Graph delegated permissions on a blueprint, and the plan's consent link is authorised by Entra. A live run with an account that is not a Global Administrator has not been done yet.
+Microsoft's Agent 365 pages name a Global Administrator for consent, because the `a365` CLI grants consent itself only when it detects that role. Microsoft Entra lets an AI Administrator, Cloud Application Administrator or Application Administrator grant delegated permissions on a blueprint, and the plan's consent link is authorised by Entra. In a live run of the standard path, an AI Administrator with no Global, Application or Cloud Application Administrator role granted a blueprint's consent from such a link. The IAM path itself has not yet been run without a Global Administrator.
 
 ## Before you start
 
 - The kit in the agent's repository, as in the [Quick start](../README.md#quick-start).
 - Node.js 18 or later, and the Azure CLI for the IAM team's check.
-- For the IAM team: **Agent ID Developer** or **Agent ID Administrator**, and for consent a **Cloud Application Administrator** or **Application Administrator**.
+- For the IAM team: **Agent ID Developer** or **Agent ID Administrator**, and for consent an **AI Administrator**, **Cloud Application Administrator** or **Application Administrator**.
 - A sponsor group. It must be a **Microsoft 365 group** or a **dynamic group**; Entra rejects an assigned security group as a sponsor.
 - The GitHub repository that will run the pipeline, and its numeric id:
 
@@ -52,7 +52,7 @@ Microsoft's Agent 365 pages name a Global Administrator for consent, because the
 
 2. **Run the requests in order**, in Graph Explorer or with `Invoke-MgGraphRequest`. Record the blueprint's `id` and `appId` from step 1, and the principal's `id` from step 2; later steps need them.
 
-3. **Grant consent.** Step 5 of the plan gives two routes: an admin consent link that a Cloud Application Administrator or Application Administrator opens and accepts, or the same grants posted directly. The link is the safer default, because a person reviews each blueprint. Avoid giving an app `DelegatedPermissionGrant.ReadWrite.All` to do this unattended: that app could consent to anything in the tenant.
+3. **Grant consent.** Step 5 of the plan gives two routes: an admin consent link that an AI Administrator, Cloud Application Administrator or Application Administrator opens and accepts, or the same grants posted directly. The link is the safer default, because a person reviews each blueprint. Avoid giving an app `DelegatedPermissionGrant.ReadWrite.All` to do this unattended: that app could consent to anything in the tenant.
 
 4. **Check the result and write the hand-off.** Sign in with `az login` with a read-only role such as Global Reader, then:
 

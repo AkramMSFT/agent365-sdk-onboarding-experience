@@ -230,8 +230,14 @@ try {
 } catch (error) { console.error('  ' + error.message); process.exit(1); }
 NODE
   NEW="$STAGE/new"; mkdir -p "$NEW"
+  # GNU tar cannot read zips, so fall back only to bsdtar, which Windows ships as tar.exe.
+  WINTAR=''
+  command -v cygpath >/dev/null 2>&1 && WINTAR="$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/tar.exe"
   if command -v unzip >/dev/null 2>&1; then unzip -q -o "$ZIP" -d "$NEW"
-  else tar -xf "$ZIP" -C "$NEW"; fi          # bsdtar (macOS, Windows 10+) extracts zips
+  elif command -v bsdtar >/dev/null 2>&1; then bsdtar -xf "$ZIP" -C "$NEW"
+  elif tar --version 2>/dev/null | grep -q bsdtar; then tar -xf "$ZIP" -C "$NEW"
+  elif [ -n "$WINTAR" ] && [ -x "$WINTAR" ]; then "$WINTAR" -xf "$(cygpath -w "$ZIP")" -C "$(cygpath -w "$NEW")"
+  else echo "  unzip or bsdtar is required to extract the update" >&2; exit 1; fi
   node - "$NEW" "$KIT_ROOT" "$STAGE/plan" <<'NODE'
 const fs = require('fs');
 const path = require('path');

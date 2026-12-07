@@ -293,7 +293,7 @@ test('the plan calls nothing and uses the documented requests', async () => {
   assert.doesNotMatch(r.out, /registry|Privileged Role/i);
   assert.equal(r.out.match(/Global/g).length, 1);
   assert.match(r.out, /A Global\nAdministrator can run every step\./);
-  assert.match(r.out, /Step 5 needs a Cloud Application Administrator or Application\s+Administrator/);
+  assert.match(r.out, /Step 5 needs an AI Administrator, Cloud Application Administrator or\s+Application Administrator/);
 });
 
 test('without --repo-id the plan uses a subject and says when that is not enough', async () => {

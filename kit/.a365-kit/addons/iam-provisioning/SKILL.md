@@ -43,7 +43,7 @@ hooks:
 | Blueprint, its sponsor, owner and principal | IAM team | Agent ID Developer | `--plan`, steps 1 and 2 |
 | Trust for the pipeline: a GitHub federated credential | IAM team | Agent ID Developer | `--plan`, step 3 |
 | Inheritable permissions | IAM team | Agent ID Developer | `--plan`, step 4 |
-| Tenant-wide consent | IAM team | Cloud Application Administrator or Application Administrator | `--plan`, step 5 |
+| Tenant-wide consent | IAM team | AI Administrator, Cloud Application Administrator or Application Administrator | `--plan`, step 5 |
 | Readiness check and hand-off file | IAM team | Global Reader | `--check --write-handoff` |
 | Project configuration from the hand-off | Engineering | none in Entra | `--use-handoff` |
 | Agent identity | Engineering's pipeline | none: it signs in as the blueprint | `register-agent.mjs` in GitHub Actions |
