@@ -1,6 +1,8 @@
 using Microsoft.Identity.Client;
 
-internal sealed class Agent365OboTokenProvider
+// Tokens issued to the child agent identity: an app-only token for telemetry, which the S2S
+// route requires, and on-behalf-of tokens for the operator's delegated Graph calls.
+internal sealed class Agent365AgentTokenProvider
 {
     internal const string Audience = "9b975845-388f-4429-889e-eab1ef63949c";
     private readonly Agent365Tokens userTokens;
@@ -12,7 +14,7 @@ internal sealed class Agent365OboTokenProvider
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly Dictionary<string, AuthenticationResult> cached = new(StringComparer.Ordinal);
 
-    public Agent365OboTokenProvider(Agent365Tokens userTokens, string blueprintId, string agentId,
+    public Agent365AgentTokenProvider(Agent365Tokens userTokens, string blueprintId, string agentId,
         string clientSecret, IMsalHttpClientFactory? httpClientFactory = null)
     {
         if (string.Equals(blueprintId, agentId, StringComparison.OrdinalIgnoreCase))
@@ -34,8 +36,24 @@ internal sealed class Agent365OboTokenProvider
         return builder;
     }
 
-    public Task<string> GetAsync() => AcquireAsync(Audience, $"api://{Audience}",
-        ["Agent365.Observability.OtelWrite"], CancellationToken.None);
+    public async Task<string> GetTelemetryAsync(CancellationToken cancellationToken = default)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(60));
+        await gate.WaitAsync(timeout.Token);
+        try
+        {
+            if (cached.TryGetValue(TelemetryKey, out var previous) && previous.ExpiresOn > DateTimeOffset.UtcNow.AddMinutes(2))
+                return previous.AccessToken;
+            var result = await AgentApplication(await ParentAssertionAsync(timeout.Token))
+                .AcquireTokenForClient([$"api://{Audience}/.default"]).ExecuteAsync(timeout.Token);
+            Agent365Tokens.ValidateAppOnly(result.AccessToken, Audience, userTokens.TenantId, agentId);
+            cached[TelemetryKey] = result;
+            return result.AccessToken;
+        }
+        catch (MsalException error) { throw Redacted(error, "Agent telemetry token request failed"); }
+        finally { gate.Release(); }
+    }
 
     public Task<string> GetGraphAsync(CancellationToken cancellationToken = default) =>
         AcquireAsync("00000003-0000-0000-c000-000000000000", "https://graph.microsoft.com",
@@ -53,25 +71,34 @@ internal sealed class Agent365OboTokenProvider
                 return previous.AccessToken;
 
             var assertion = await userTokens.GetAsync(blueprintId, "access_agent_as_user", timeout.Token);
-            var parent = await blueprint.AcquireTokenForClient(["api://AzureADTokenExchange/.default"])
-                .WithFmiPath(agentId).ExecuteAsync(timeout.Token);
-            var agent = Configure(ConfidentialClientApplicationBuilder.Create(agentId)
-                .WithClientAssertion((AssertionRequestOptions _) => Task.FromResult(parent.AccessToken))).Build();
-            var result = await agent.AcquireTokenOnBehalfOf([$"{resource}/.default"],
-                new UserAssertion(assertion)).ExecuteAsync(timeout.Token);
+            var result = await AgentApplication(await ParentAssertionAsync(timeout.Token))
+                .AcquireTokenOnBehalfOf([$"{resource}/.default"], new UserAssertion(assertion)).ExecuteAsync(timeout.Token);
             foreach (var scope in requiredScopes)
                 Agent365Tokens.Validate(result.AccessToken, audience, scope,
                     userTokens.TenantId, userTokens.UserId, userTokens.UserPrincipalName, agentId);
             cached[audience] = result;
             return result.AccessToken;
         }
-        catch (MsalException error)
-        {
-            var message = System.Text.RegularExpressions.Regex.Replace(error.Message,
-                @"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", "[token redacted]")
-                .Replace(clientSecret, "[secret redacted]", StringComparison.Ordinal);
-            throw new InvalidOperationException($"Agent OBO token exchange failed ({error.ErrorCode}): {message}");
-        }
+        catch (MsalException error) { throw Redacted(error, "Agent OBO token exchange failed"); }
         finally { gate.Release(); }
+    }
+
+    private const string TelemetryKey = "telemetry";
+
+    // The blueprint credential issues an FMI assertion for the child agent identity.
+    private async Task<string> ParentAssertionAsync(CancellationToken cancellationToken) =>
+        (await blueprint.AcquireTokenForClient(["api://AzureADTokenExchange/.default"])
+            .WithFmiPath(agentId).ExecuteAsync(cancellationToken)).AccessToken;
+
+    private IConfidentialClientApplication AgentApplication(string parentAssertion) =>
+        Configure(ConfidentialClientApplicationBuilder.Create(agentId)
+            .WithClientAssertion((AssertionRequestOptions _) => Task.FromResult(parentAssertion))).Build();
+
+    private InvalidOperationException Redacted(MsalException error, string what)
+    {
+        var message = System.Text.RegularExpressions.Regex.Replace(error.Message,
+            @"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", "[token redacted]")
+            .Replace(clientSecret, "[secret redacted]", StringComparison.Ordinal);
+        return new InvalidOperationException($"{what} ({error.ErrorCode}): {message}");
     }
 }

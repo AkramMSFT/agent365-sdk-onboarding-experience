@@ -8,13 +8,13 @@ from observability_tokens import token_resolver
 _configured = False
 
 
-class Agents16BaggageMiddleware:
+class HostingBaggageMiddleware:
     async def on_turn(self, context, logic) -> None:
         from microsoft.opentelemetry.a365.hosting.middleware.baggage_middleware import (
             BaggageMiddleware,
         )
 
-        # Distro 1.2 middleware calls next(), but Agents 1.6 expects next(context).
+        # The distro middleware calls next(), but the hosting pipeline expects next(context).
         await BaggageMiddleware().on_turn(context, lambda: logic(context))
 
 
@@ -31,7 +31,11 @@ def configure_observability() -> None:
         enable_a365=True,
         a365_enable_observability_exporter=(enabled == "true"),
         enable_console=(enabled == "false"),
+        # Every auth mode exports over the S2S route, which accepts only app-only tokens.
+        a365_use_s2s_endpoint=True,
         a365_token_resolver=token_resolver,
+        # A replayed record would be sent with whatever token the resolver holds at that time.
+        a365_exporter_disable_offline_storage=True,
         instrumentation_options={
             "openai_agents": {"enabled": False},
             "langchain": {"enabled": False},

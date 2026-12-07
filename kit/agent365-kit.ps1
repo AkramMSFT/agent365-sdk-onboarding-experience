@@ -48,6 +48,11 @@
     Relative paths saved in project config or the build manifest resolve from the project;
     one-off and environment overrides resolve from the caller's working directory.
 
+.PARAMETER AllowUnverifiedUpdate
+    Let -Update install a kit downloaded from a URL that publishes no SHA-256 checksum file.
+    Each release publishes <zip>.sha256 beside the zip, and -Update refuses a download whose
+    hash does not match it. Use this only for a mirror that does not publish the file yet.
+
 .PARAMETER SetUpdateSource
     Persist an update source for this project in a365-kit.config.json (commit it so the whole
     team updates from the same place) and exit. Use it when your organisation mirrors the kit
@@ -72,7 +77,8 @@ param(
     [string] $Launch,
     [switch] $Update,
     [string] $UpdateFrom,
-    [string] $SetUpdateSource
+    [string] $SetUpdateSource,
+    [switch] $AllowUnverifiedUpdate
 )
 
 $ErrorActionPreference = 'Stop'
@@ -221,6 +227,10 @@ if ($Update) {
     $resolved = Get-UpdateSource
     $UpdateFrom = $resolved.Value
     Write-Note "Source  : $UpdateFrom  [$($resolved.Origin)]"
+    # A committed config file can redirect every teammate's update, so say where it came from.
+    if ($resolved.Origin -eq 'a365-kit.config.json' -and $UpdateFrom -ne $PublicSource) {
+        Write-Warn 'This project''s a365-kit.config.json chooses the update source. Update only if you trust it.'
+    }
     if ($resolved.Origin -in @('a365-kit.config.json', 'kit build default') -and
         $UpdateFrom -notmatch '^https?://' -and -not [IO.Path]::IsPathRooted($UpdateFrom)) {
         $UpdateFrom = Join-Path $KitRoot $UpdateFrom
@@ -279,9 +289,28 @@ if ($Update) {
                 [Net.ServicePointManager]::SecurityProtocol = $protocols -bor [Net.SecurityProtocolType]::Tls12
             }
             Invoke-WebRequest -Uri $UpdateFrom -OutFile $zip -UseBasicParsing
+            try {
+                Invoke-WebRequest -Uri "$UpdateFrom.sha256" -OutFile "$zip.sha256" -UseBasicParsing
+            } catch {
+                if (-not $AllowUnverifiedUpdate) {
+                    throw "No SHA-256 checksum is published at $UpdateFrom.sha256, so the download cannot be verified. Publish it beside the zip, or pass -AllowUnverifiedUpdate."
+                }
+                Write-Warn 'Installing without a checksum (-AllowUnverifiedUpdate).'
+            }
         } else {
             if (-not (Test-Path -LiteralPath $UpdateFrom -PathType Leaf)) { throw "Not found: $UpdateFrom" }
             Copy-Item -LiteralPath $UpdateFrom -Destination $zip
+            if (Test-Path -LiteralPath "$UpdateFrom.sha256" -PathType Leaf) {
+                Copy-Item -LiteralPath "$UpdateFrom.sha256" -Destination "$zip.sha256"
+            }
+        }
+        if (Test-Path -LiteralPath "$zip.sha256") {
+            $expected = ((Read-KitText "$zip.sha256").Trim() -split '\s+')[0].ToLowerInvariant()
+            if ($expected -notmatch '^[0-9a-f]{64}$') { throw 'The checksum file is not a SHA-256 value; nothing was changed.' }
+            if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+                throw 'The kit does not match its published SHA-256 checksum; nothing was changed.'
+            }
+            Write-Ok 'SHA-256 checksum verified'
         }
         # The archive is untrusted: check entry paths before extracting and completeness
         # before moving any installed file.
@@ -620,6 +649,8 @@ Write-Cmd '"Add WorkIQ tools to this agent."'
 Write-Note '        Microsoft 365 data: mail, calendar, Teams, SharePoint'
 Write-Cmd '"Validate A365 code."'
 Write-Note '        read-only check of telemetry, identity binding and grants'
+Write-Cmd '"Show the Agent 365 status of this agent."'
+Write-Note '        read-only: registration, telemetry route, tenant objects, next steps'
 Write-Cmd '"Add Purview DLP to my agent."'
 Write-Note '        Purview blocks sensitive prompts before the model; replies can be audited'
 Write-Host ''
@@ -632,7 +663,7 @@ $AddonPhrases = @{
   'add-lab-tools'          = @('"Add lab tools."', 'local utilities: web fetch, encoders, hashing, text transforms')
   'add-java-agent'         = @('"Onboard this Java agent."', 'hosting and telemetry for Java, which has no Microsoft SDK')
   'a365-kit'               = @('"Update the Agent 365 kit."', 'replaces only the kit files, never your agent')
-  'grant-observability-access' = @('"Grant observability access to this agent."', 'the maven-prod OtelWrite permission; an administrator confirms the grant')
+  'grant-observability-access' = @('"Grant observability access to this agent."', 'fallback when telemetry is refused after registration; an administrator confirms')
   'iam-provisioning'       = @('"Onboard this agent with separation of duties."', 'the IAM team owns the blueprint; a GitHub pipeline creates the identity')
 }
 if ($AddonNames.Count -gt 0) {
@@ -652,10 +683,9 @@ if ($AddonNames.Count -gt 0) {
 Write-Host '  ---' -ForegroundColor DarkGray
 Write-Note 'a365-setup is the entry point. It checks prerequisites, asks which capabilities'
 Write-Note 'you want, then hands off to make-ai-teammate or make-a365-agent.'
-Write-Note 'Run a365 setup in your own terminal when the skill asks. To have the kit catch'
-Write-Note 'the observability consent hand-off, prefix the same command with the wrapper:'
+Write-Note 'Run a365 setup in your own terminal when the skill asks, optionally through the wrapper:'
 Write-Cmd 'node .\.a365-kit\run-a365.mjs setup <subcommand> [options]'
-Write-Note 'If setup says maven-prod OtelWrite needs admin consent, ask: "Grant observability access to this agent."'
+Write-Note 'A maven-prod consent message from an older a365 CLI is not a blocker.'
 Write-Host ''
 
 if ($Launch -eq 'claude') {

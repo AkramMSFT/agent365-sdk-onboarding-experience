@@ -25,14 +25,14 @@ def main() -> int:
     site.addsitedir(str(args.deps.absolute()))
     sys.path[:0] = [str(args.deps.absolute()), str(root / "app"), str(root / "tests")]
     required = {
-        "microsoft-agents-hosting-core": "1.6.0",
-        "microsoft-agents-hosting-aiohttp": "1.6.0",
-        "microsoft-agents-authentication-msal": "1.6.0",
-        "microsoft-agents-a365-notifications": "1.0.0",
-        "microsoft-agents-a365-tooling": "1.0.0",
+        "microsoft-agents-hosting-core": "1.10.0",
+        "microsoft-agents-hosting-aiohttp": "1.10.0",
+        "microsoft-agents-authentication-msal": "1.10.0",
+        "microsoft-agents-a365-notifications": "2.0.0",
+        "microsoft-agents-a365-tooling": "2.0.0",
         "agent-framework-core": "1.17.0",
         "agent-framework-openai": "1.14.2",
-        "microsoft-opentelemetry": "1.2.0",
+        "microsoft-opentelemetry": "1.6.0",
         "openai": "3.8.0",
         "mcp": "1.29.1",
     }

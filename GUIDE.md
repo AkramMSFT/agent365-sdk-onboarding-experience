@@ -10,7 +10,7 @@ Every step is labelled by **who** performs it:
 - **[you]** one command in your own terminal
 - **[admin]** a tenant admin, in a portal
 
-A Global Administrator can do every step alone. To split the work, each step names the least role it needs; [Roles](#roles-who-can-do-each-step) lists them in one table.
+Registering an agent, its telemetry and publishing it need no Global Administrator. Each step names the least role it needs; [Roles](#roles-who-can-do-each-step) lists them in one table.
 
 ```mermaid
 flowchart TD
@@ -92,11 +92,11 @@ This contract is read from the shipped SDK source, and the same endpoint is conf
 
 ## Before you start
 
-**On your machine:** Node.js 18+, .NET SDK 8+, the `a365` CLI, Azure CLI, Git, an AI coding CLI (below), and Python 3.10+ or Node.js for your agent. The kit's launcher checks all of this and prints the install command for anything missing.
+**On your machine:** Node.js 18+, .NET SDK 10, the `a365` CLI, Azure CLI, Git, an AI coding CLI (below), and Python 3.10+ or Node.js for your agent. The kit's launcher checks all of this and prints the install command for anything missing.
 
 ```bash
-# .NET SDK 8+ first (the a365 CLI is a .NET tool), then the a365 CLI
-winget install --id Microsoft.DotNet.SDK.8 -e        # macOS: brew install --cask dotnet-sdk
+# .NET SDK 10 first (the a365 CLI is a .NET tool), then the a365 CLI
+winget install --id Microsoft.DotNet.SDK.10 -e       # macOS: brew install --cask dotnet-sdk
 dotnet tool install -g Microsoft.Agents.A365.DevTools.Cli
 winget install --id Microsoft.AzureCLI -e            # macOS: brew install azure-cli
 ```
@@ -141,17 +141,17 @@ devtunnel user login
 
 ## Roles: who can do each step
 
-**A Global Administrator can do every step alone.** Setup then grants consent in the same run, with no hand-off. To split the work, these are the least roles each step needs:
+**Registering an agent, its telemetry and publishing it need no Global Administrator** with `a365` CLI 2.0 or later. A Global Administrator can still do every step alone, and setup then grants consent in the same run. These are the least roles each step needs:
 
 | Step | Minimum role |
 |---|---|
 | Before you start: `a365 setup requirements` | None. Only a tenant with neither Microsoft's managed client app nor its own *Agent 365 CLI* app needs an Application Administrator to set one up. |
 | 1 and 2: Put the kit in place, start your CLI | None |
-| 3: Blueprint, agent identity and the default OBO grants | Agent ID Developer |
-| 3: Tenant-wide consent for the blueprint's permissions | Cloud Application Administrator or Application Administrator |
+| 3: Blueprint, its client secret, agent identity, registration and the default OBO grants | Agent ID Administrator; Agent ID Developer when no client secret is added |
+| 3: Tenant-wide consent for the blueprint's permissions | AI Administrator, Cloud Application Administrator or Application Administrator |
 | 3: S2S grants, only with `--authmode s2s` | Application Administrator |
 | 3: Azure hosting, only if setup creates it | Azure Contributor |
-| 4: Observability permission, if setup reports it missing | Cloud Application Administrator or Application Administrator; Application Administrator for its application role |
+| 4: Observability | None. The fallback application role, only if export is refused after registration, needs an Application Administrator |
 | 5: Work IQ permissions, `a365 setup permissions mcp` | Global Administrator |
 | 6: Messaging endpoint on the blueprint | Agent ID Developer |
 | 6: `a365 setup permissions bot` | Global Administrator |
@@ -159,11 +159,15 @@ devtunnel user login
 | 9: Upload, activate, create the instance | AI Administrator |
 | 10: Purview DLP | Cloud Application Administrator for the Graph scope, Privileged Role Administrator for an S2S agent's app role, and a Purview role with DLP Compliance Management for the policy |
 
-Agent ID Developer covers the blueprints a person creates. For a blueprint someone else created, use Agent ID Administrator.
+Verified live: an account with Agent ID Administrator and AI Administrator, and none of Global, Application, Cloud Application or Privileged Role Administrator, completed steps 3 and 4: it ran `a365 setup all`, granted the consent from the printed link and exported telemetry.
 
-Where a step names a role narrower than Global Administrator for consent, Microsoft Entra documents it: a Cloud Application Administrator or Application Administrator can grant delegated permissions to a blueprint, and a Privileged Role Administrator can grant Microsoft Graph application permissions. Microsoft's Agent 365 pages name a Global Administrator for those steps, because that is the only role the `a365` CLI checks for before it grants consent itself; with any other role it prints the links to hand on. The kit's end-to-end runs used a Global Administrator, so if a narrower role is refused, ask one.
+- **Client secret.** `a365 setup all` adds a client secret to the blueprint, and Microsoft Entra requires Agent ID Administrator for that; Agent ID Developer can add only federated credentials. Microsoft's CLI reference names Agent ID Developer as the minimum for setup, which has not been tried on its own.
+- **Blueprints and identities.** Agent ID Developer covers the blueprints a person creates; for a blueprint someone else created, use Agent ID Administrator. If the tenant setting **Users can create agent blueprints** is on, any user can create a blueprint. Whoever creates a blueprint becomes its owner, and owners can create agent identities for it with no Agent ID role.
+- **Consent.** Microsoft Entra lets an AI Administrator, Cloud Application Administrator or Application Administrator grant any permission except Microsoft Graph application permissions, which need a Privileged Role Administrator. Microsoft's Agent 365 pages name a Global Administrator, because that is the role the CLI checks before granting consent itself; with any other role it prints the link to hand on.
+- **CLI versions before 2.0** created agent identities with tenant-wide permissions on the CLI's own app, so in practice a Global Administrator ran setup. Update with `dotnet tool update -g Microsoft.Agents.A365.DevTools.Cli`.
+- **Work IQ and Teams permissions.** Microsoft documents a Global Administrator for `a365 setup permissions mcp` and `bot`; a narrower role has not been tried.
 
-Sources: Microsoft's [CLI setup reference](https://learn.microsoft.com/en-us/microsoft-agent-365/developer/reference/cli/setup), [Create an agent identity blueprint](https://learn.microsoft.com/en-us/entra/agent-id/create-blueprint), [Grant tenant-wide admin consent](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent) and [agent administrator roles](https://learn.microsoft.com/en-us/microsoft-365/admin/manage/agent-roles-perms).
+Sources: Microsoft's [CLI setup reference](https://learn.microsoft.com/en-us/microsoft-agent-365/developer/reference/cli/setup), [CLI changelog](https://github.com/microsoft/Agent365-devTools/blob/main/CHANGELOG.md), [Create an agent identity blueprint](https://learn.microsoft.com/en-us/entra/agent-id/create-blueprint), [Grant tenant-wide admin consent](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent) and [agent administrator roles](https://learn.microsoft.com/en-us/microsoft-365/admin/manage/agent-roles-perms).
 
 ---
 
@@ -273,7 +277,7 @@ beside your agent's source, not inside a subfolder.
 
 ## Step 3: Register the agent in Agent 365  [CLI] + [you]
 
-**Minimum role:** Agent ID Developer creates the blueprint and the agent identity, and the default OBO grants need no role. Tenant-wide consent for the blueprint's permissions then needs a Cloud Application Administrator or Application Administrator to open the links setup prints, and S2S grants need an Application Administrator. Run this step as a Global Administrator and setup does all of it in one run.
+**Minimum role:** Agent ID Administrator, because setup adds a client secret to the blueprint; the agent identity, its registration and the default OBO grants need nothing more. Tenant-wide consent for the blueprint's permissions then needs an AI Administrator, Cloud Application Administrator or Application Administrator to open the link setup prints, and S2S grants need an Application Administrator. Run this step as a Global Administrator and setup does all of it in one run.
 
 This is the step that puts the agent in the Agent 365 registry and gives it an Entra identity (its **Agent ID**).
 
@@ -317,9 +321,9 @@ It writes config and code, then reaches `a365 setup all`. **This command must ru
 3. Paste it into a second normal terminal in the same folder; complete the sign-in.
 4. Tell the CLI: *`a365 setup all` completed in a separate terminal. Read `a365.generated.config.json` and continue.*
 
-Optionally, in step 3, prefix the command with `node .a365-kit/run-a365.mjs` (for example `node .a365-kit/run-a365.mjs setup all …`). It runs the same CLI and sign-in, and exits with code 2 and the administrator steps if the blueprint still needs `maven-prod` observability consent, which the CLI alone reports with exit code 0.
+Optionally, in step 3, prefix the command with `node .a365-kit/run-a365.mjs` (for example `node .a365-kit/run-a365.mjs setup all …`). It runs the same CLI and sign-in and keeps its exit code. Use `a365` CLI 2.0 or later, which exits 1 when agent registration fails.
 
-If setup reports that the blueprint needs consent for `maven-prod [Agent365.Observability.OtelWrite]`, it could not grant the observability permission itself, which happens whenever the account running setup is not a Global Administrator. Say *Grant observability access to this agent.* The kit checks what is missing, then an administrator runs one command, signs in and confirms. Java, Go and Rust agents also need the role on the blueprint, and the add-on includes it.
+Telemetry needs no extra permission. The agent exports over the S2S route with a token issued to itself, and a registered agent needs no `Agent365.Observability.OtelWrite` permission or admin consent. An older CLI may still print a `maven-prod` consent message; it is not a blocker.
 
 This creates the **blueprint** (an Entra app registration) and, on the blueprint path, the **Agent ID** (a service-principal agent identity) in one run. For an AI Teammate the identity is a user with a UPN and mailbox, minted later at instance creation.
 
@@ -338,7 +342,7 @@ Python + WorkIQ: if the import fails on `microsoft_agents_a365.runtime`, add `mi
 
 ## Step 4: Add observability  [CLI]
 
-**Minimum role:** none for the code. If setup reports the observability permission missing, its consent needs a Cloud Application Administrator, Application Administrator or Global Administrator, and an application role for it needs an Application Administrator.
+**Minimum role:** none. A registered agent exports telemetry with no extra permission. Only if export is still refused after registration does the fallback application role need an Application Administrator.
 
 Make the agent emit telemetry for every message, model call and tool call to the Agent 365 portal and Microsoft Defender. In your CLI, say:
 
@@ -574,7 +578,7 @@ Everything else is done by the CLI or a portal. These four need your own termina
 
 | When | Command | Minimum role | Why |
 |---|---|---|---|
-| Step 3 | `a365 setup all …` | Agent ID Developer | Windows broker sign-in |
+| Step 3 | `a365 setup all …` | Agent ID Administrator | Windows broker sign-in |
 | Step 6 | `a365 setup permissions bot` | Global Administrator | broker + a consent prompt (blueprint path) |
 | Step 8 | `a365 publish [--aiteammate true]` | None | buffers under a CLI shell |
 | Steps 6, 9, 10 | Dev Portal, admin center, Purview | As in each step | portal-only, no API |
@@ -587,7 +591,12 @@ Everything else is done by the CLI or a portal. These four need your own termina
 | `a365 setup all` times out / `MSAL … Status 17` | It authenticates via the broker; run it in your own terminal, not through the CLI. |
 | `a365 publish` says "Nothing to publish for blueprint-based agents" | Use `a365 publish --aiteammate true` on the blueprint path (verified on CLI 1.1.221); confirm `a365.config.json` still says `aiTeammate: false` afterwards. |
 | Agent registered but not in Teams | The package must be uploaded and activated (Steps 8–9) on both paths. |
-| Span export returns 401 or 403, or setup mentions `maven-prod` | The observability permission is missing. Say *Grant observability access to this agent.* and have an administrator grant what it reports. |
+| Span export returns 403 | Usually the agent is not registered. Run `a365 setup all --agent-registration-only`, restart the agent and try again. If it still returns 403 `insufficient_scope`, say *Grant observability access to this agent.* and have an Application Administrator grant what it reports. |
+| The consent link ends on an error page after the administrator approves it | The consent is recorded all the same. Check with `a365 query-entra blueprint-scopes`, which lists what the blueprint was granted. |
+| `--agent-registration-only` finds no agent identity | It registers an existing identity and cannot create one. Run `a365 setup all`. |
+| The setup dry run lists "create managed identity" | Setup creates one only when it also creates Azure hosting. Run `a365 setup all` as usual. |
+| `npm install` fails with `ECONNRESET` | Seen on a machine running the Global Secure Access client. `npm install --maxsockets=1 --fetch-retries=5` worked there; pausing the client also helps. |
+| Setup mentions `maven-prod` consent | An older `a365` CLI asking for a permission registered agents no longer need. It is not a blocker; update the CLI with `dotnet tool update -g Microsoft.Agents.A365.DevTools.Cli`. |
 | WorkIQ tools all return 401; agent says it has none | Set `PYTHON_ENVIRONMENT=Production` in `.env`, then restart the host. |
 | `UserError: Duplicate tool names across MCP servers` | Several WorkIQ servers collide; the add-on sets `include_server_in_tool_names`, so re-run it. |
 | A jailbreak-style or blocked prompt gets an error reply, or text starting `Exception caught :` | The host turned the model's refusal into an error. Hosts generated before kit 0.2.12 lack the reply helper; ask your CLI to *apply `.a365-kit/shared/turn-replies.md` to this agent*. The user then gets a plain refusal, and other errors an apology without the error text. |

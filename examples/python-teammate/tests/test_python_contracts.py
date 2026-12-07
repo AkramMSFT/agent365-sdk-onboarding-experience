@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 import time
@@ -19,7 +20,6 @@ from microsoft_agents.hosting.core import Authorization
 from microsoft_agents.hosting.core._oauth import _FlowStateTag
 from microsoft_agents.hosting.core.app.oauth._sign_in_response import _SignInResponse
 from microsoft_agents.hosting.core.authorization.jwt import JwtTokenValidator
-from microsoft.opentelemetry.a365.runtime import get_observability_authentication_scope
 from microsoft.opentelemetry.a365.constants import GEN_AI_AGENT_ID_KEY, TENANT_ID_KEY
 from opentelemetry import baggage
 from openai import AsyncAzureOpenAI
@@ -30,13 +30,40 @@ import observability_tokens
 from agent import MyAgent
 from agent_interface import AgentInterface
 from host_agent_server import GenericAgentHost
-from observability_tokens import TOKEN_STORE, TurnTokenStore, access_token
+from observability_tokens import OBS_TOKENS, OBSERVABILITY_APP_ID, AppTokenResolver, access_token
 
 BLUEPRINT = "11111111-1111-4111-8111-111111111111"
 AGENT = "22222222-2222-4222-8222-222222222222"
 TENANT = "33333333-3333-4333-8333-333333333333"
 USER = "44444444-4444-4444-8444-444444444444"
 SERVICE_URL = "https://smba.trafficmanager.net/teams/"
+
+
+def app_token(**overrides):
+    """An unsigned token shaped like the Observability API token the resolver validates."""
+    claims = {
+        "aud": f"api://{OBSERVABILITY_APP_ID}",
+        "azp": AGENT,
+        "tid": TENANT,
+        "exp": int(time.time()) + 3600,
+    } | overrides
+    encode = lambda value: base64.urlsafe_b64encode(json.dumps(value).encode()).rstrip(b"=").decode()
+    return f"{encode({'alg': 'none'})}.{encode(claims)}.offline"
+
+
+class FakeTokenEndpoint:
+    def __init__(self, token=None):
+        self.token = token or app_token()
+        self.calls = []
+
+    def __call__(self, tenant_id, agent_id, assertion):
+        self.calls.append((tenant_id, agent_id, assertion))
+        return {"access_token": self.token} if self.token else {"error": "invalid_client"}
+
+
+def connections(assertion="offline-fmi-assertion"):
+    connection = SimpleNamespace(get_agentic_application_token=AsyncMock(return_value=assertion))
+    return SimpleNamespace(get_default_connection=lambda: connection), connection
 
 
 def host_environment():
@@ -157,6 +184,17 @@ class HostTests(unittest.IsolatedAsyncioTestCase):
             return TokenResponse(token="offline-observability-" + turn.activity.id)
 
         self.auth_handler.get_refreshed_token = AsyncMock(side_effect=refreshed)
+        self.fmi_patch = patch.object(
+            MsalAuth, "get_agentic_application_token", AsyncMock(return_value="offline-fmi-assertion")
+        )
+        self.fmi = self.fmi_patch.start()
+        self.addCleanup(self.fmi_patch.stop)
+        self.token_endpoint = FakeTokenEndpoint()
+        self.acquire_patch = patch.object(OBS_TOKENS, "_acquire", self.token_endpoint)
+        self.acquire_patch.start()
+        self.addCleanup(self.acquire_patch.stop)
+        OBS_TOKENS.clear()
+        self.addCleanup(OBS_TOKENS.clear)
 
         async def send(turn, activities):
             self.sent.extend(activities)
@@ -213,24 +251,39 @@ class HostTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.business.identities, [(AGENT, TENANT)])
         self.assertEqual([activity.type for activity in self.sent], ["message", "typing", "message"])
         self.assertEqual(self.sent[-1].text, "offline-message-reply")
-        self.assertIs(host_agent_server.TOKEN_STORE, observability_tokens.TOKEN_STORE)
-        self.assertIs(observability_bootstrap.token_resolver.__self__, TOKEN_STORE)
+        self.assertIs(host_agent_server.OBS_TOKENS, observability_tokens.OBS_TOKENS)
+        self.assertIs(observability_bootstrap.token_resolver.__self__, OBS_TOKENS)
         token = await asyncio.to_thread(
             observability_bootstrap.token_resolver, *self.business.identities[-1]
         )
-        self.assertEqual(token, "offline-observability-turn-one")
-        self.assertEqual(
-            self.auth_handler.get_refreshed_token.await_args.args[2],
-            get_observability_authentication_scope(),
-        )
+        self.assertEqual(token, self.token_endpoint.token)
+        # The telemetry token is app-only for the turn's agent identity, never the user's token.
+        self.fmi.assert_awaited_once_with(TENANT, AGENT)
+        self.assertEqual(self.token_endpoint.calls, [(TENANT, AGENT, "offline-fmi-assertion")])
         response = await self.client.post(
             "/api/messages", json=message("turn-two"), headers=self.bearer()
         )
         self.assertEqual(response.status, 202)
+        self.assertEqual(len(self.token_endpoint.calls), 1, "a valid cached token is reused")
         self.assertEqual(
             await asyncio.to_thread(observability_tokens.token_resolver, AGENT, TENANT),
-            "offline-observability-turn-two",
+            self.token_endpoint.token,
         )
+
+    async def test_telemetry_token_failure_never_costs_the_reply(self):
+        self.fmi.side_effect = RuntimeError("offline token service error")
+        response = await self.client.post("/api/messages", json=message(), headers=self.bearer())
+        self.assertEqual(response.status, 202)
+        self.assertEqual(self.sent[-1].text, "offline-message-reply")
+        self.assertIsNone(observability_tokens.token_resolver(AGENT, TENANT))
+
+    async def test_missing_runtime_identity_never_uses_blueprint_environment(self):
+        turn = context()
+        turn.activity.recipient.agentic_app_id = None
+        with patch.dict(os.environ, {"agent365Observability__agentId": BLUEPRINT}):
+            await self.host._prefetch_telemetry_token(turn)
+        self.fmi.assert_not_awaited()
+        self.assertIsNone(observability_tokens.token_resolver(BLUEPRINT, TENANT))
 
     async def test_authenticated_email_notification_wins_over_generic_message_route(self):
         notification = message("notification-one")
@@ -262,7 +315,7 @@ class HostTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.sent[-1].text, "offline-notification-reply")
         self.assertEqual(
             await asyncio.to_thread(observability_tokens.token_resolver, AGENT, TENANT),
-            "offline-observability-notification-one",
+            self.token_endpoint.token,
         )
 
     async def test_authenticated_http_turn_reaches_actual_framework_and_model_transport(self):
@@ -279,7 +332,7 @@ class HostTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(transport.clients[0].is_closed())
         self.assertEqual(
             await asyncio.to_thread(observability_tokens.token_resolver, AGENT, TENANT),
-            "offline-observability-full-framework-turn",
+            self.token_endpoint.token,
         )
 
     async def test_typing_task_is_drained_on_business_error(self):
@@ -295,12 +348,14 @@ class HostTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cleanup_flushes_on_live_loop_then_closes_agent_and_cache(self):
         events = []
+        await self.client.post("/api/messages", json=message(), headers=self.bearer())
+        self.assertIsNotNone(OBS_TOKENS.resolve(AGENT, TENANT))
 
         async def flush():
-            events.append(("flush", TOKEN_STORE._loop.is_running()))
+            events.append(("flush", asyncio.get_running_loop().is_running()))
 
         async def agent_cleanup():
-            events.append(("agent", TOKEN_STORE._loop.is_running()))
+            events.append(("agent", OBS_TOKENS.resolve(AGENT, TENANT) is not None))
 
         with (
             patch.object(host_agent_server, "shutdown_observability", flush),
@@ -308,118 +363,78 @@ class HostTests(unittest.IsolatedAsyncioTestCase):
         ):
             await self.client.close()
         self.assertEqual(events, [("flush", True), ("agent", True)])
-        self.assertIsNone(TOKEN_STORE._loop)
-        self.assertFalse(TOKEN_STORE._pending)
-        self.assertFalse(TOKEN_STORE._tasks)
+        self.assertIsNone(OBS_TOKENS.resolve(AGENT, TENANT))
 
 
-class TokenStoreTests(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self):
-        self.store = TurnTokenStore(timeout=0.1)
-        self.store.bind_loop()
-        self.addAsyncCleanup(self.store.aclose)
-        self.auth = SimpleNamespace(exchange_token=AsyncMock())
+class AppTokenResolverTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.now = time.time()
+        self.endpoint = FakeTokenEndpoint()
+        self.resolver = AppTokenResolver(acquire=self.endpoint, clock=lambda: self.now)
+        self.manager, self.connection = connections()
 
     async def test_normalizes_real_token_response_and_string_only(self):
         self.assertEqual(access_token(TokenResponse(token="offline-token")), "offline-token")
         self.assertEqual(access_token("offline-token"), "offline-token")
         for invalid in (TokenResponse(), None, object(), {"token": "not-a-contract"}, 3):
             self.assertIsNone(access_token(invalid))
-        self.store.register_turn(context(), self.auth, "AGENTIC")
-        for value in (TokenResponse(token="offline-token"), "offline-token"):
-            self.auth.exchange_token.return_value = value
-            self.assertEqual(
-                await asyncio.to_thread(self.store.resolve, AGENT, TENANT), "offline-token"
-            )
 
-    async def test_latest_context_and_handler_replace_earlier_binding(self):
-        self.auth.exchange_token.return_value = TokenResponse(token="current")
-        older, newer = context("older"), context("newer")
-        self.store.register_turn(older, self.auth, "OLD_HANDLER")
-        self.store.register_turn(newer, self.auth, "NEW_HANDLER")
-        self.assertEqual(await asyncio.to_thread(self.store.resolve, AGENT, TENANT), "current")
-        self.auth.exchange_token.assert_awaited_once_with(
-            newer, get_observability_authentication_scope(), "NEW_HANDLER"
-        )
+    async def test_prefetch_caches_an_app_only_token_that_resolve_serves_synchronously(self):
+        self.assertIsNone(self.resolver.resolve(AGENT, TENANT))
+        await self.resolver.prefetch(self.manager, TENANT, AGENT)
+        self.connection.get_agentic_application_token.assert_awaited_once_with(TENANT, AGENT)
+        self.assertEqual(self.resolver.resolve(AGENT, TENANT), self.endpoint.token)
+        self.assertEqual(self.resolver.resolve(AGENT.upper(), TENANT.upper()), self.endpoint.token)
+        self.assertIsNone(self.resolver.resolve(BLUEPRINT, TENANT))
+        await self.resolver.prefetch(self.manager, TENANT, AGENT)
+        self.assertEqual(len(self.endpoint.calls), 1)
 
-    async def test_missing_runtime_identity_never_uses_blueprint_environment(self):
-        turn = context()
-        turn.activity.recipient.agentic_app_id = None
-        with patch.dict(os.environ, {"agent365Observability__agentId": BLUEPRINT}):
-            self.assertFalse(self.store.register_turn(turn, self.auth, "AGENTIC"))
-        self.assertIsNone(await asyncio.to_thread(self.store.resolve, BLUEPRINT, TENANT))
-        self.assertFalse(self.store.register_turn(context(), self.auth, None))
-        self.auth.exchange_token.assert_not_awaited()
+    async def test_tokens_the_s2s_route_would_reject_are_never_cached(self):
+        cases = {
+            "delegated": app_token(scp="Agent365.Observability.OtelWrite"),
+            "other client": app_token(azp=BLUEPRINT),
+            "other tenant": app_token(tid=USER),
+            "other audience": app_token(aud="https://graph.microsoft.com"),
+        }
+        for label, token in cases.items():
+            with self.subTest(label):
+                resolver = AppTokenResolver(acquire=FakeTokenEndpoint(token), clock=lambda: self.now)
+                with self.assertRaises(RuntimeError):
+                    await resolver.prefetch(self.manager, TENANT, AGENT)
+                self.assertIsNone(resolver.resolve(AGENT, TENANT))
 
-    async def test_sync_resolver_on_host_loop_returns_without_deadlock(self):
-        self.store.register_turn(context(), self.auth, "AGENTIC")
-        self.assertIsNone(self.store.resolve(AGENT, TENANT))
-        self.auth.exchange_token.assert_not_awaited()
+    async def test_a_failure_backs_off_before_the_next_attempt(self):
+        failing = FakeTokenEndpoint(token="")
+        failing.token = None
+        resolver = AppTokenResolver(acquire=failing, clock=lambda: self.now)
+        with self.assertRaisesRegex(RuntimeError, "invalid_client"):
+            await resolver.prefetch(self.manager, TENANT, AGENT)
+        await resolver.prefetch(self.manager, TENANT, AGENT)
+        self.assertEqual(len(failing.calls), 1)
+        self.now += 61
+        with self.assertRaises(RuntimeError):
+            await resolver.prefetch(self.manager, TENANT, AGENT)
+        self.assertEqual(len(failing.calls), 2)
 
-    async def test_exchange_error_is_nonfatal(self):
-        self.store.register_turn(context(), self.auth, "AGENTIC")
-        self.auth.exchange_token.side_effect = RuntimeError("offline token service error")
-        self.assertIsNone(await asyncio.to_thread(self.store.resolve, AGENT, TENANT))
+    async def test_no_assertion_from_the_hosting_connection_is_an_error(self):
+        manager, _ = connections(assertion=None)
+        with self.assertRaisesRegex(RuntimeError, "no assertion"):
+            await self.resolver.prefetch(manager, TENANT, AGENT)
+        self.assertEqual(self.endpoint.calls, [])
 
-    async def test_timeout_cancels_the_underlying_exchange(self):
-        cancelled = asyncio.Event()
+    async def test_a_token_near_expiry_is_still_served_but_replaced_on_the_next_turn(self):
+        self.endpoint.token = app_token(exp=int(self.now) + 200)
+        await self.resolver.prefetch(self.manager, TENANT, AGENT)
+        self.assertIsNotNone(self.resolver.resolve(AGENT, TENANT))
+        await self.resolver.prefetch(self.manager, TENANT, AGENT)
+        self.assertEqual(len(self.endpoint.calls), 2)
+        self.now += 150
+        self.assertIsNone(self.resolver.resolve(AGENT, TENANT))
 
-        async def blocked(*args):
-            try:
-                await asyncio.Event().wait()
-            finally:
-                cancelled.set()
-
-        self.auth.exchange_token.side_effect = blocked
-        self.store.register_turn(context(), self.auth, "AGENTIC")
-        self.assertIsNone(await asyncio.to_thread(self.store.resolve, AGENT, TENANT))
-        await asyncio.wait_for(cancelled.wait(), timeout=1)
-        self.assertFalse(self.store._pending)
-
-    async def test_shutdown_cancels_and_drains_active_exchange(self):
-        started = asyncio.Event()
-        cancelled = asyncio.Event()
-
-        async def blocked(*args):
-            started.set()
-            try:
-                await asyncio.Event().wait()
-            finally:
-                cancelled.set()
-
-        self.auth.exchange_token.side_effect = blocked
-        self.store.register_turn(context(), self.auth, "AGENTIC")
-        resolver = asyncio.create_task(asyncio.to_thread(self.store.resolve, AGENT, TENANT))
-        await started.wait()
-        await self.store.aclose()
-        self.assertIsNone(await resolver)
-        self.assertTrue(cancelled.is_set())
-        self.assertFalse(self.store._tasks)
-        self.assertFalse(self.store._pending)
-        self.assertFalse(self.store.register_turn(context(), self.auth, "AGENTIC"))
-        self.assertIsNone(await asyncio.to_thread(self.store.resolve, AGENT, TENANT))
-
-    async def test_expiration_capacity_and_scope_override(self):
-        limited = TurnTokenStore(ttl=0, capacity=1)
-        limited.bind_loop()
-        self.addAsyncCleanup(limited.aclose)
-        limited.register_turn(context(), self.auth, "AGENTIC")
-        self.assertIsNone(await asyncio.to_thread(limited.resolve, AGENT, TENANT))
-        limited.ttl = 10
-        limited.register_turn(context(), self.auth, "AGENTIC")
-        other = context()
-        other.activity.recipient.agentic_app_id = BLUEPRINT
-        limited.register_turn(other, self.auth, "AGENTIC")
-        self.assertEqual(len(limited._bindings), 1)
-        self.assertNotIn((AGENT, TENANT), limited._bindings)
-        self.auth.exchange_token.return_value = TokenResponse(token="scope-token")
-        with patch.dict(os.environ, {"A365_OBSERVABILITY_SCOPE_OVERRIDE": "api://offline/scope"}):
-            self.assertEqual(
-                await asyncio.to_thread(limited.resolve, BLUEPRINT, TENANT), "scope-token"
-            )
-            self.assertEqual(
-                self.auth.exchange_token.await_args.args[1], ["api://offline/scope"]
-            )
+    async def test_a_turn_without_an_identity_fetches_nothing(self):
+        for tenant, agent in (("", AGENT), (TENANT, ""), (None, AGENT)):
+            await self.resolver.prefetch(self.manager, tenant, agent)
+        self.connection.get_agentic_application_token.assert_not_awaited()
 
 
 class InitializationTests(unittest.IsolatedAsyncioTestCase):
@@ -434,10 +449,9 @@ class InitializationTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await client.close()
         self.assertTrue(business.cleaned)
-        self.assertIsNone(TOKEN_STORE._loop)
-        self.assertFalse(TOKEN_STORE._bindings)
+        self.assertFalse(OBS_TOKENS._tokens)
 
-    async def test_actual_distro_middleware_needs_the_agents16_callback_bridge(self):
+    async def test_actual_distro_middleware_needs_the_hosting_callback_bridge(self):
         from microsoft.opentelemetry.a365.hosting.middleware.baggage_middleware import (
             BaggageMiddleware,
         )
@@ -450,7 +464,7 @@ class InitializationTests(unittest.IsolatedAsyncioTestCase):
         turn = context()
         with self.assertRaises(TypeError):
             await BaggageMiddleware().on_turn(turn, requires_context)
-        await observability_bootstrap.Agents16BaggageMiddleware().on_turn(turn, requires_context)
+        await observability_bootstrap.HostingBaggageMiddleware().on_turn(turn, requires_context)
         self.assertEqual(seen, [turn])
 
 

@@ -1,30 +1,15 @@
 # Agent 365 Onboarding Kit
 
-## Observability consent administrator handoff
+## Observability permission
 
-When setup reports:
+Agent 365 telemetry is exported over the S2S route with a token issued to the agent itself, and a
+registered agent needs no `Agent365.Observability.OtelWrite` permission or admin consent. An older
+`a365` CLI may print a `maven-prod` consent message; it is not a blocker. If span export returns 403,
+run `a365 setup all --agent-registration-only`. Only if it still returns 403 `insufficient_scope`,
+ask your CLI: *Grant observability access to this agent.*
 
-```text
-Custom permission configuration requires tenant admin action.
-An administrator must grant the blueprint consent for maven-prod [Agent365.Observability.OtelWrite] via the Entra portal.
-```
-
-ask your CLI: *Grant observability access to this agent.* It checks what is missing without changing anything, then an
-administrator grants it and confirms:
-
-```
-az login --tenant <your tenant id>
-node .a365-kit/grant-observability.mjs --grant
-```
-
-Add `--principals identity,blueprint` for Java, Go or Rust agents, whose exporters sign in as
-the blueprint. If the tenant wants approvals and expiry instead, deliver the same permission
-with an access package: [.a365-kit/shared/observability-access-package.md](.a365-kit/shared/observability-access-package.md).
-
-Use `node .\.a365-kit\run-a365.mjs setup ...` for consent-aware setup in PowerShell
-(Bash: `node ./.a365-kit/run-a365.mjs setup ...`), keeping the same approved arguments.
-It preserves CLI failures and returns 2 for this pending handoff even if the CLI
-returns zero. It does not create assignments or change permissions automatically.
+Use `node .\.a365-kit\run-a365.mjs setup ...` in PowerShell (Bash: `node ./.a365-kit/run-a365.mjs setup ...`)
+to run setup with the same approved arguments. It keeps the CLI's exit code.
 
 Drop-in skills that walk your coding CLI through onboarding an agent to **Microsoft Agent 365**: registering it, giving it an Entra identity, instrumenting observability, and wiring WorkIQ tools.
 
@@ -81,7 +66,7 @@ This checks every prerequisite, prints the exact install command for anything mi
 
 > **Windows:** use your normal interactive PowerShell for onboarding. Approve OS elevation only for installers that require it; elevated sessions can use a different profile, PATH or sign-in context.
 
-**Required:** Node.js 18+, .NET SDK 8+ (not just the runtime), the `a365` CLI, Azure CLI, Git, and your chosen coding CLI.
+**Required:** Node.js 18+, .NET SDK 10 (not just the runtime), the `a365` CLI, Azure CLI, Git, and your chosen coding CLI.
 **Also needed:** a Microsoft Agent 365 tenant with developer access.
 
 **New Python AI Teammates:** the verified generated profile requires **Python 3.12** and the pinned Agent Framework/Agents SDK dependencies in its reference. Other Python framework examples are migration references, not verified scaffolds for that matrix. Existing apps should not be silently migrated. The Python host keeps `/api/messages` authenticated even in Development; unsigned AgentsPlayground requests return 401.
@@ -272,7 +257,9 @@ Skip the entry point and ask directly:
 | `claude` / `a365` / `gh` "not found" but they are installed | You are in an **elevated** shell. These install per-user. Re-run from a normal terminal. |
 | Prereq check passes, then a tool is missing mid-run | PATH was updated after your terminal started. Open a new terminal. |
 | `a365 setup all` returns 403 or "tenant not ready" | The one-time tenant prerequisite has not been run. Ask an admin for `a365 setup requirements`. |
-| `dotnet tool install` fails | You have the .NET **runtime**, not the **SDK**. Install the SDK 8+. |
+| `dotnet tool install` fails | You have the .NET **runtime**, not the **SDK**. Install the SDK 10. |
+| The consent link ends on an error page after the administrator approves it | The consent is recorded all the same. Check with `a365 query-entra blueprint-scopes`. |
+| `npm install` fails with `ECONNRESET` | Seen on a machine running the Global Secure Access client. Retry with `npm install --maxsockets=1 --fetch-retries=5`, or pause the client. |
 | The CLI doesn't recognise the trigger phrase | The kit is not at your project root, or you started the CLI from a different folder. Re-run `agent365-kit` to confirm the layout. |
 | A skill stops asking for the detection cache | Run `a365-setup` to completion first; it writes `.a365-workspace-detection.local.json`. |
 | A Claude Code session won't end, citing a validator | That is intentional. The validator found the wiring incomplete; read its reason and fix it. |

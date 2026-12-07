@@ -12,7 +12,8 @@ POST https://agent365.svc.cloud.microsoft/observability/tenants/{tenantId}/otlp/
   content-type: application/json
 ```
 
-S2S agents post to `/observabilityService/...`; everything else is identical.
+Agent 365 now requires the S2S path, `/observabilityService/...`, in every auth mode; the exporter
+below uses it. The body and headers are the same on both paths.
 
 Three deviations from stock OTLP/JSON, all read from the shipped Python SDK and matched
 byte-for-byte by the encoder below:
@@ -46,16 +47,15 @@ exporter that omits the operation name sends batches forever and shows nothing i
 
 ## The token
 
-The observability scope is `api://9b975845-388f-4429-889e-eab1ef63949c/.default`. On the
-service-principal path `TokenProvider` from `java-endpoint.md` acquires it directly. The OBO
-path exchanges the inbound user token, which the Java SDKs do not provide — an agent that
-needs user-attributed traces has to implement that exchange itself.
+The observability scope is `api://9b975845-388f-4429-889e-eab1ef63949c/.default`. Agent 365
+accepts only an app-only token issued to the agent identity on the S2S route, in every auth mode.
+`TokenProvider.getAgentToken` from `java-endpoint.md` gets one in two steps: the blueprint
+credential requests an FMI assertion for the agent identity (`fmi_path`), and the agent identity
+exchanges that assertion with client credentials.
 
-Because the token is the blueprint's own, the blueprint must hold the
-`Agent365.Observability.OtelWrite` application role. `a365 setup all` grants it only when a
-Global Administrator runs setup; otherwise run
-`node .a365-kit/grant-observability.mjs --check --principals blueprint` and have an administrator
-grant what it reports.
+A registered agent needs no `Agent365.Observability.OtelWrite` permission. If export returns 403,
+make sure the agent is registered with `a365 setup all --agent-registration-only`; only if it still
+returns 403 `insufficient_scope`, follow the `grant-observability-access` add-on.
 
 ## ObservabilityExporter
 
@@ -168,7 +168,7 @@ public final class ObservabilityExporter {
             String body = envelope(spans, resourceAttributes);
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(exportUrl()))
-                    .header("authorization", "Bearer " + tokens.getToken(observabilityScope))
+                    .header("authorization", "Bearer " + tokens.getAgentToken(agentId, observabilityScope))
                     .header("content-type", "application/json")
                     .timeout(Duration.ofSeconds(30))
                     .POST(HttpRequest.BodyPublishers.ofString(body))

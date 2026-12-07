@@ -13,25 +13,26 @@ The kit's tools use only documented Microsoft Graph endpoints.
 | Blueprint, sponsor group, human owner and blueprint principal | IAM team | Agent ID Developer | Once per blueprint |
 | Federated credential that trusts one GitHub repository and environment | IAM team | Agent ID Developer | Once per blueprint |
 | Permissions agents inherit | IAM team | Agent ID Developer | Once per blueprint |
-| Tenant-wide consent for those permissions | IAM team | Cloud Application Administrator or Application Administrator | Once per blueprint |
+| Tenant-wide consent for those permissions | IAM team | AI Administrator, Cloud Application Administrator or Application Administrator | Once per blueprint |
 | Readiness check | IAM team | Global Reader | Once per blueprint |
 | Project configuration, the workflow and its variables | Engineering | None in Entra; admin access to the GitHub repository | Once per project |
 | Agent identity | Engineering's pipeline | None: it signs in as the blueprint | Every agent |
-| Observability application role, only when needed | An administrator, at engineering's request | Application Administrator | Rarely |
+| Registration of each new agent identity with Agent 365 | Engineering | Agent ID Developer (to be confirmed in a live run) | Every agent |
+| Observability application role, only if export is still refused | An administrator, at engineering's request | Application Administrator | Rarely |
 | Observability, Work IQ tools and hosting code | Engineering | None in Entra | Every agent |
 | Package upload and activation | Microsoft 365 administrator | AI Administrator | Every agent |
 
 A Global Administrator can do every IAM step alone; the roles above let the work be split. Agent ID Developer covers the blueprints a person creates; Agent ID Administrator covers every blueprint. Engineering never holds a role that can create blueprints or consent to permissions. The pipeline can do only what the blueprint was granted, and only from the named repository and environment.
 
-Consent is the step that usually needs an administrator, and here it happens once per blueprint: every agent identity the pipeline creates afterwards inherits the consented permissions with no further approval. Exporters that sign in as the blueprint itself, such as the kit's Java, Go and Rust examples, also need the observability application role on the blueprint, once.
+Consent is the step that usually needs an administrator, and here it happens once per blueprint: every agent identity the pipeline creates afterwards inherits the consented permissions with no further approval. Telemetry needs no permission: each agent exports over the S2S route with an app-only token issued to its own identity.
 
-Microsoft's Agent 365 pages name a Global Administrator for consent, because the `a365` CLI grants consent itself only when it detects that role. Microsoft Entra's Agent ID documentation names a Cloud Application Administrator or Application Administrator for Microsoft Graph delegated permissions on a blueprint, and the plan's consent link is authorised by Entra. A live run with an account that is not a Global Administrator has not been done yet.
+Microsoft's Agent 365 pages name a Global Administrator for consent, because the `a365` CLI grants consent itself only when it detects that role. Microsoft Entra lets an AI Administrator, Cloud Application Administrator or Application Administrator grant delegated permissions on a blueprint, and the plan's consent link is authorised by Entra. In a live run of the standard path, an AI Administrator with no Global, Application or Cloud Application Administrator role granted a blueprint's consent from such a link. The IAM path itself has not yet been run without a Global Administrator.
 
 ## Before you start
 
 - The kit in the agent's repository, as in the [Quick start](../README.md#quick-start).
 - Node.js 18 or later, and the Azure CLI for the IAM team's check.
-- For the IAM team: **Agent ID Developer** or **Agent ID Administrator**, and for consent a **Cloud Application Administrator** or **Application Administrator**.
+- For the IAM team: **Agent ID Developer** or **Agent ID Administrator**, and for consent an **AI Administrator**, **Cloud Application Administrator** or **Application Administrator**.
 - A sponsor group. It must be a **Microsoft 365 group** or a **dynamic group**; Entra rejects an assigned security group as a sponsor.
 - The GitHub repository that will run the pipeline, and its numeric id:
 
@@ -51,7 +52,7 @@ Microsoft's Agent 365 pages name a Global Administrator for consent, because the
 
 2. **Run the requests in order**, in Graph Explorer or with `Invoke-MgGraphRequest`. Record the blueprint's `id` and `appId` from step 1, and the principal's `id` from step 2; later steps need them.
 
-3. **Grant consent.** Step 5 of the plan gives two routes: an admin consent link that a Cloud Application Administrator or Application Administrator opens and accepts, or the same grants posted directly. The link is the safer default, because a person reviews each blueprint. Avoid giving an app `DelegatedPermissionGrant.ReadWrite.All` to do this unattended: that app could consent to anything in the tenant.
+3. **Grant consent.** Step 5 of the plan gives two routes: an admin consent link that an AI Administrator, Cloud Application Administrator or Application Administrator opens and accepts, or the same grants posted directly. The link is the safer default, because a person reviews each blueprint. Avoid giving an app `DelegatedPermissionGrant.ReadWrite.All` to do this unattended: that app could consent to anything in the tenant.
 
 4. **Check the result and write the hand-off.** Sign in with `az login` with a read-only role such as Global Reader, then:
 
@@ -81,7 +82,7 @@ The check also warns about things that work but weaken the model, such as a clie
    gh variable set AGENT_DISPLAY_NAME --body "Contoso Travel Agent"
    ```
 
-3. **Create the GitHub environment** named in the hand-off, `production` unless the IAM team chose another. The federated credential trusts that environment only. Add required reviewers to it if creating an identity should need an approval.
+3. **Create and protect the GitHub environment** named in the hand-off, `production` unless the IAM team chose another. The federated credential trusts that environment only, so its protection rules decide who can get a blueprint token. In the repository's **Settings > Environments**, limit **Deployment branches and tags** to `main`, and add **Required reviewers** so a person approves each run. Without them, anyone with write access could run the workflow from any branch.
 
 4. **Add the workflow.** Copy `.a365-kit/addons/iam-provisioning/references/register-agent.yml` to `.github/workflows/register-agent.yml`. The agent enters the Agent 365 registry when it is uploaded and activated in the Microsoft 365 admin center, as in the guide.
 
@@ -94,9 +95,11 @@ The check also warns about things that work but weaken the model, such as a clie
    node .a365-kit/iam-provisioning.mjs --use-handoff a365.handoff.json --identity <agent identity id>
    ```
 
-7. **Carry on with the agent.** In your CLI, ask *Onboard this agent with separation of duties.* The CLI follows the add-on: it adds observability, Work IQ tools and hosting as usual, but never runs `a365 setup`. Where another skill would, it writes the request for the IAM team instead, such as a messaging endpoint to register or a new scope to consent.
+7. **Register the identity with Agent 365.** An Entra agent identity alone is not an Agent 365 agent, and telemetry from an unregistered identity is refused. In the project, run `a365 setup all --agent-registration-only`. It registers the agent and changes no permission, so it is the one `a365 setup` command this path uses.
 
-8. **If telemetry is rejected, request the observability role.** If the agent's spans are rejected with 401 or 403, run `node .a365-kit/grant-observability.mjs --check` in the project and send the `--grant` command it prints to an Application Administrator. The pipeline cannot assign roles.
+8. **Carry on with the agent.** In your CLI, ask *Onboard this agent with separation of duties.* The CLI follows the add-on: it adds observability, Work IQ tools and hosting as usual, but never runs `a365 setup`. Where another skill would, it writes the request for the IAM team instead, such as a messaging endpoint to register or a new scope to consent.
+
+9. **If telemetry is still rejected, request the observability role.** Telemetry needs no permission once the agent is registered. If export still returns 403 `insufficient_scope`, run `node .a365-kit/grant-observability.mjs --check` in the project and send the `--grant` command it prints to an Application Administrator. The pipeline cannot assign roles.
 
 ## Common errors
 

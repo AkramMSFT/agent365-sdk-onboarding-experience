@@ -58,8 +58,8 @@ def stop_on_input():
 threading.Thread(target=stop_on_input, daemon=True).start()
 runpy.run_path(str(root / "app" / "host_agent_server.py"), run_name="__main__")
 
-from observability_tokens import TOKEN_STORE
+from observability_tokens import OBS_TOKENS
 
-assert TOKEN_STORE._loop is None and not TOKEN_STORE._pending and not TOKEN_STORE._tasks
+assert not OBS_TOKENS._tokens and not OBS_TOKENS._failures
 assert not blocked
 print("MAIN_ENTRYPOINT_CLEANUP_OK; NETWORK_GUARD_BLOCKS=0", flush=True)

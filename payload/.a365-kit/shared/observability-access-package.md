@@ -1,39 +1,42 @@
-# maven-prod observability consent: administrator handoff
+# Observability permission: when an administrator is still needed
 
-Use this recovery workflow **when setup emits this specific message**:
+Agent 365 telemetry is exported over the S2S route with a token issued to the agent itself. A
+registered blueprint agent or AI Teammate needs no `Agent365.Observability.OtelWrite` permission
+and no admin consent, and a365 CLI 2.0 and later no longer ask for it. An older CLI may still
+print this message, which is not a blocker:
 
 ```text
 Custom permission configuration requires tenant admin action.
 An administrator must grant the blueprint consent for maven-prod [Agent365.Observability.OtelWrite] via the Entra portal.
 ```
 
-This is pending tenant administration, not evidence of a broken model, an invalid
-API key, or a need to recreate the blueprint. Do not substitute this diagnosis for
-unrelated 401/403 errors, token-identity mismatches, or missing licences.
+An administrator is needed only when span export returns 403 `insufficient_scope` after the
+agent is registered (`a365 setup all --agent-registration-only`), or for an existing agent that
+still exports on the delegated route. Do not use this guide for other 401 or 403 errors,
+token-identity mismatches, or missing licences.
 
 ## Grant it directly (recommended)
 
-This is what `a365 setup all` does itself when a Global Administrator runs it. From the
-agent project folder:
+From the agent project folder:
 
 ```
 node .a365-kit/grant-observability.mjs --check
 ```
 
-The check only reads. It reports the delegated consent on the blueprint and the application
-role on the agent identity, plus the blueprint with `--principals identity,blueprint`, which
-Java, Go and Rust exporters need because they sign in as the blueprint. An administrator then
-signs in and grants what is missing, confirming at the prompt:
+The check only reads. By default it reports the application role on the blueprint, which is
+Microsoft's documented fallback. Add `--principals blueprint,identity` for an agent identity that
+is not registered, and `--delegated` for an agent that kept the delegated route. An
+administrator then signs in and grants what is missing, confirming at the prompt:
 
 ```
 az login --tenant <tenant id>
-node .a365-kit/grant-observability.mjs --grant --principals identity,blueprint
+node .a365-kit/grant-observability.mjs --grant
 ```
 
-The delegated consent needs a Cloud Application Administrator, Application Administrator or
-Global Administrator; the application role needs an Application Administrator or Global
-Administrator. Without the role, the tool prints an admin-consent link
-and PowerShell to hand to someone who has it. Re-run `--check` afterwards and restart the agent.
+The application role needs an Application Administrator or Global Administrator; the
+delegated consent, when asked for, needs a Cloud Application Administrator, Application
+Administrator or Global Administrator. Without the role, the tool prints PowerShell to hand to
+someone who has it. Re-run `--check` afterwards and restart the agent.
 
 ## Or deliver it with an access package
 
@@ -101,25 +104,18 @@ node .\.a365-kit\run-a365.mjs setup all --agent-name <your-agent-name>
 
 In Bash use `node ./.a365-kit/run-a365.mjs setup ...`. Existing assistant choices
 such as tenant, auth mode and M365 flags still apply; the runner does not choose them.
-To view the handoff after a direct CLI call without rerunning provisioning:
+To see the note without running the CLI:
 
 ```powershell
 node .\.a365-kit\run-a365.mjs --explain-observability-consent
 ```
 
-The runner forwards stdout/stderr and stdin, recognizes the resource-specific
-message even with colored/chunked output, then prints the administrator steps.
-It preserves a nonzero CLI exit status. If the CLI exits zero while emitting this
-handoff, it returns **2 (administrator action pending)** so automation cannot
-mistake the handoff for completed setup.
-
-This runner does **not** create access packages, sign in, grant permissions, poll
-assignments, persist command output, or bypass consent. Granting is done by
-`grant-observability.mjs`, run by an administrator. Direct `a365` calls remain
-unmodified. CLI behavior that depends on a TTY can differ because output is piped.
-An assistant must still surface the same handoff when the message appears outside
-the runner and must not report completion until delivery and the affected flow
-have been verified.
+The runner forwards stdout/stderr and stdin, keeps the CLI's exit status, and recognises the
+consent message even with coloured or chunked output, then prints a note that it is not a
+blocker and when this guide still applies. It does not create access packages, sign in, grant
+permissions, poll assignments or persist command output. Direct `a365` calls remain unmodified.
+CLI behaviour that depends on a TTY can differ because output is piped. A `--explain-observability-consent`
+call prints the same note without running the CLI.
 
 ## Sources and verification boundaries
 
@@ -128,5 +124,5 @@ have been verified.
 - [Direct assignments and Delivered state](https://learn.microsoft.com/en-us/entra/id-governance/entitlement-management-access-package-assignments)
 
 The bundle's offline tests verify message recognition, forwarding, exit-status
-behavior and packaging. They do not prove that a customer's access package has
+behaviour and packaging. They do not prove that a customer's access package has
 been created, assigned, or delivered, or that their exporter reaches the backend.

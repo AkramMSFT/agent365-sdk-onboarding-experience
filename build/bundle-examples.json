@@ -11,7 +11,7 @@
     "id": "dotnet-tool-agent",
     "name": ".NET word-count agent",
     "path": "examples/dotnet-tool-agent",
-    "runtime": ".NET SDK 8 / net8.0",
+    "runtime": ".NET SDK 10 / net10.0",
     "description": "Microsoft Agent Framework console agent; offline demonstration and opt-in live inference.",
     "language": "C#"
   },
@@ -27,7 +27,7 @@
     "id": "dotnet-agent365-lab",
     "name": ".NET Agent 365 local lab",
     "path": "examples/dotnet-agent365-lab",
-    "runtime": ".NET 8 SDK; Node 24 for kit tooling",
+    "runtime": ".NET 10 SDK; Node 24 for kit tooling",
     "language": "C#",
     "description": "Opt-in authenticated local Teams host, configurable model provider, Work IQ, agent mailbox and Purview patterns. Offline modes need no tenant."
   },

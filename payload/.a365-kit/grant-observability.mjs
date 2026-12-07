@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Checks and grants the Agent 365 observability permission (Agent365.Observability.OtelWrite)
-// for an onboarded agent: the delegated consent on the blueprint, and the application role on
-// the agent identity and, when its exporter signs in as the blueprint, on the blueprint.
+// Checks and grants the Agent 365 observability permission (Agent365.Observability.OtelWrite).
+// A registered agent exporting over the S2S route needs none of it; this is the fallback when
+// export still returns 403 insufficient_scope, and for agents that kept the delegated route.
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline/promises';
@@ -23,10 +23,11 @@ const HELP = `Usage: node .a365-kit/grant-observability.mjs [--check | --grant |
   --grant              Grant what is missing. Needs an administrator signed in to az.
   --print-commands     Print the admin-consent link and PowerShell commands; call nothing.
 
-  --principals LIST    Who gets the application role: identity, blueprint, or identity,blueprint.
-                       Default: identity. Add blueprint when the agent's exporter signs in with
-                       the blueprint's own client credentials (the Java add-on, Go, Rust).
-  --no-delegated       Skip the delegated consent on the blueprint.
+  --principals LIST    Who gets the application role: blueprint, identity, or blueprint,identity.
+                       Default: blueprint, which is Microsoft's documented fallback. Add identity
+                       only for an agent identity that is not registered with Agent 365.
+  --delegated          Also check or grant the delegated consent on the blueprint. Only for an
+                       agent that still exports on the delegated route; new agents use S2S.
   --config-dir DIR     Folder holding a365.config.json and a365.generated.config.json (default: .).
   --tenant ID          Override the tenant id from a365.config.json.
   --blueprint-app-id ID, --blueprint-sp ID, --agent-identity-sp ID
@@ -37,7 +38,7 @@ Exit codes: 0 in place, 2 usage or sign-in problem, 3 missing (check), 4 grant i
 `;
 
 export function parseArgs(argv) {
-  const o = { mode: 'check', principals: ['identity'], delegated: true, configDir: '.', yes: false };
+  const o = { mode: 'check', principals: ['blueprint'], delegated: false, configDir: '.', yes: false };
   const value = (i, name) => {
     if (i + 1 >= argv.length || argv[i + 1].startsWith('--')) throw new UsageError(`${name} needs a value`);
     return argv[i + 1];
@@ -48,12 +49,13 @@ export function parseArgs(argv) {
     else if (a === '--check') o.mode = 'check';
     else if (a === '--grant') o.mode = 'grant';
     else if (a === '--print-commands') o.mode = 'print';
+    else if (a === '--delegated') o.delegated = true;
     else if (a === '--no-delegated') o.delegated = false;
     else if (a === '--yes') o.yes = true;
     else if (a === '--principals') {
       o.principals = [...new Set(value(i++, a).split(',').map(s => s.trim().toLowerCase()).filter(Boolean))];
       if (!o.principals.length || o.principals.some(p => !['identity', 'blueprint'].includes(p))) {
-        throw new UsageError('--principals takes identity, blueprint, or identity,blueprint');
+        throw new UsageError('--principals takes blueprint, identity, or blueprint,identity');
       }
     }
     else if (a === '--config-dir') o.configDir = value(i++, a);
@@ -203,7 +205,7 @@ export async function main(argv, deps = {}) {
       // resolveIds guarantees an identity id, and a blueprint appId whenever its object id is unknown.
       const principals = principalsFor(o, ids).map(p => (GUID.test(p.id ?? '') ? p : { label: p.label, appId: ids.blueprintAppId }));
       if (o.delegated && GUID.test(ids.blueprintAppId ?? '')) {
-        log('Delegated consent: a Cloud Application Administrator, Application Administrator or Global Administrator opens this link, signs in and accepts:');
+        log('Delegated consent: an AI Administrator, Cloud Application Administrator, Application Administrator or Global Administrator opens this link, signs in and accepts:');
         log('  ' + consentUrl(ids.tenant, ids.blueprintAppId));
       } else if (o.delegated) {
         log('Delegated consent: the blueprint appId is unknown, so no consent link can be built. Pass --blueprint-app-id.');
@@ -230,8 +232,10 @@ export async function main(argv, deps = {}) {
       const passed = [['--config-dir', o.configDir === '.' ? null : o.configDir], ['--tenant', o.tenant],
         ['--blueprint-app-id', o.blueprintAppId], ['--blueprint-sp', o.blueprintSp], ['--agent-identity-sp', o.identitySp]]
         .filter(([, v]) => v).map(([flag, v]) => ` ${flag} ${/\s/.test(v) ? `"${v}"` : v}`).join('');
+      log('A registered agent exporting over the S2S route needs none of this. Grant it only if export');
+      log('still returns 403 insufficient_scope after: a365 setup all --agent-registration-only');
       log(`Missing: ${todo.join('; ')}. An administrator can grant it with:`);
-      log(`  node .a365-kit/grant-observability.mjs --grant --principals ${o.principals.join(',')}${o.delegated ? '' : ' --no-delegated'}${passed}`);
+      log(`  node .a365-kit/grant-observability.mjs --grant --principals ${o.principals.join(',')}${o.delegated ? ' --delegated' : ''}${passed}`);
       return EXIT.missing;
     }
 
@@ -285,7 +289,7 @@ export async function main(argv, deps = {}) {
     for (const f of failures) err(`Could not grant ${f.what}: ${f.error.message}`);
     if (failures.some(f => f.error instanceof GraphError && [401, 403].includes(f.error.status))) {
       err('The signed-in account lacks the role for this. Hand these to an administrator instead:');
-      if (state.delegated && !state.delegated.granted) err('  Cloud Application Administrator, Application Administrator or Global Administrator, open and accept: ' + consentUrl(ids.tenant, ids.blueprintAppId));
+      if (state.delegated && !state.delegated.granted) err('  AI Administrator, Cloud Application Administrator, Application Administrator or Global Administrator, open and accept: ' + consentUrl(ids.tenant, ids.blueprintAppId));
       const rolePrincipals = failures.filter(f => f.principal).map(f => f.principal);
       if (rolePrincipals.length) {
         err('  Application Administrator or Global Administrator, in PowerShell:');

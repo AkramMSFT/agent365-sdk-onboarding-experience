@@ -1,6 +1,5 @@
 import { stripVTControlCharacters } from 'node:util';
 
-export const ADMIN_ACTION_EXIT_CODE = 2;
 export const OBSERVABILITY_CONSENT_MESSAGE =
   'Custom permission configuration requires tenant admin action.\n' +
   'An administrator must grant the blueprint consent for maven-prod [Agent365.Observability.OtelWrite] via the Entra portal.';
@@ -24,27 +23,18 @@ export function createConsentDetector() {
   };
 }
 
+// a365 CLI 2.0 stopped requesting this permission: a registered agent exports over the S2S
+// route with an app-only token. Older CLIs still print the request, so the note says why it
+// is not a blocker and when the grant tool still applies.
 export function observabilityConsentGuidance() {
   return [
-    '[Agent 365 kit] Observability consent is pending administrator action.',
-    'Grant it directly: node .a365-kit/grant-observability.mjs --check shows what is missing.',
-    'An administrator then runs, and confirms: az login --tenant <tenant id>; node .a365-kit/grant-observability.mjs --grant',
-    'Add --principals identity,blueprint for Java, Go or Rust agents, whose exporters sign in as the blueprint.',
-    'Or, if the tenant wants approvals and expiry, deliver it with an access package.',
-    'In https://entra.microsoft.com, open ID Governance > Entitlement management > Access packages.',
-    '1. Create an access package (or have an administrator verify a suitable existing one). Add this resource role:',
-    '   Resource: maven-prod',
-    '   Type: OAuthApplication',
-    '   Sub Type: API',
-    '   Role: Agent365.Observability.OtelWrite',
-    '2. Create an initial policy that permits assigning the intended blueprint, following tenant approval and lifecycle requirements.',
-    '3. Assign the access package under that policy to the blueprint identified by this setup.',
-    '   Confirm agentBlueprintId in a365.generated.config.json; do not assign it to the interactive CLI client or human operator.',
-    '4. Wait for the blueprint access-package assignment status to become "Delivered".',
-    '   Creating the policy or seeing Approved/Delivering is not delivery. Timing varies; inspect Requests/Assignments if delivery stalls.',
-    '5. Only after Delivered, resume the affected setup step and verify effective permissions and telemetry ingestion.',
-    'If maven-prod or the role is unavailable, contact the tenant/catalog administrator; do not invent resource IDs or bypass consent.',
-    'This runner does not grant permissions, create the package, poll delivery, or mark setup complete.',
+    '[Agent 365 kit] The maven-prod OtelWrite consent message is not a blocker.',
+    'Agent 365 telemetry is exported over the S2S route with a token issued to the agent itself, and a',
+    'registered blueprint agent or AI Teammate needs no Agent365.Observability.OtelWrite permission.',
+    'a365 CLI 2.0 and later no longer ask for it; update with: dotnet tool update -g Microsoft.Agents.A365.DevTools.Cli',
+    'If span export returns 403, first make sure the agent is registered: a365 setup all --agent-registration-only',
+    'Only if it still returns 403 insufficient_scope, or the agent exports on the delegated route, follow the',
+    'grant-observability-access add-on: node .a365-kit/grant-observability.mjs --check',
     'Guide: .a365-kit/shared/observability-access-package.md'
   ].join('\n') + '\n';
 }

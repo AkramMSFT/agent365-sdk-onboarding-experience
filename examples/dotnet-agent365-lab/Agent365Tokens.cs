@@ -1,8 +1,6 @@
-extern alias AzureIdentitySdk;
-
 using System.Text.Json;
 using Azure.Core;
-using IdentitySdk = AzureIdentitySdk::Azure.Identity;
+using IdentitySdk = Azure.Identity;
 
 internal sealed class Agent365Tokens
 {
@@ -105,6 +103,29 @@ internal sealed class Agent365Tokens
         catch (Exception error) when (error is FormatException or JsonException or KeyNotFoundException)
         {
             throw new InvalidOperationException("Malformed local Agent 365 token. Run Refresh-Agent365Tokens.ps1.");
+        }
+    }
+
+    // The S2S telemetry route accepts only an app-only token issued to the child agent identity.
+    internal static void ValidateAppOnly(string token, string audience, string tenantId, string agentId)
+    {
+        try
+        {
+            using var document = ParseClaims(token);
+            var claims = document.RootElement;
+            string? Claim(string name) => claims.TryGetProperty(name, out var value) ? value.GetString() : null;
+            var tokenAudience = Claim("aud")?.Replace("api://", "", StringComparison.Ordinal).TrimEnd('/');
+            if (claims.TryGetProperty("scp", out _) ||
+                !string.Equals(tokenAudience, audience, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(Claim("tid"), tenantId, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(Claim("azp") ?? Claim("appid"), agentId, StringComparison.OrdinalIgnoreCase) ||
+                !claims.TryGetProperty("exp", out var expiration) ||
+                expiration.GetInt64() <= DateTimeOffset.UtcNow.AddMinutes(2).ToUnixTimeSeconds())
+                throw new InvalidOperationException("Token identity, audience or expiry does not match an app-only token for this agent identity.");
+        }
+        catch (Exception error) when (error is FormatException or JsonException or KeyNotFoundException)
+        {
+            throw new InvalidOperationException("Malformed agent telemetry token.");
         }
     }
 

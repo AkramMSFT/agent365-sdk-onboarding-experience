@@ -28,11 +28,11 @@ The phrases work verbatim in every supported CLI. Type them exactly; the skills 
 
 ---
 
-A Global Administrator can do every stage alone. Each stage below names the least roles it needs when the work is split; the [guide](../GUIDE.md#roles-who-can-do-each-step) has them all in one table.
+Registering an agent, its telemetry and publishing it need no Global Administrator. Each stage below names the least roles it needs; the [guide](../GUIDE.md#roles-who-can-do-each-step) has them all in one table.
 
 ## Stage 1: Register
 
-**Minimum role:** Agent ID Developer. A Cloud Application Administrator or Application Administrator then opens the consent links setup prints, and S2S grants need an Application Administrator. As a Global Administrator, setup does it all in one run.
+**Minimum role:** Agent ID Administrator, because setup adds a client secret to the blueprint. An AI Administrator, Cloud Application Administrator or Application Administrator then opens the consent link setup prints, and S2S grants need an Application Administrator. As a Global Administrator, setup does it all in one run.
 
 **Say:** *Onboard this agent to Agent 365.*
 
@@ -53,9 +53,9 @@ It writes config and code, then reaches `a365 setup all`. **This is the first "l
 3. Paste it into a second normal terminal in the same folder. Answer its prompts and complete the sign-in pop-up.
 4. Back in the CLI, say: *`a365 setup all` completed in a separate terminal. Read `a365.generated.config.json` and continue.*
 
-If the setup output says the blueprint needs consent for `maven-prod [Agent365.Observability.OtelWrite]`, say *Grant observability access to this agent.* An administrator then runs the grant it prints, signs in and confirms.
+Telemetry needs no extra permission: a registered agent exports over the S2S route with a token issued to itself. If an older CLI prints a `maven-prod` consent message, it is not a blocker. If span export later returns 403, run `a365 setup all --agent-registration-only`; only if it still returns 403, say *Grant observability access to this agent.*
 
-Optionally, in step 3, prefix the command with `node .a365-kit/run-a365.mjs` (for example `node .a365-kit/run-a365.mjs setup all …`). It runs the same CLI and sign-in, and exits with code 2 and the administrator steps if the blueprint still needs observability consent.
+Optionally, in step 3, prefix the command with `node .a365-kit/run-a365.mjs` (for example `node .a365-kit/run-a365.mjs setup all …`). It runs the same CLI and sign-in and keeps its exit code.
 
 It finishes the code (observability, and WorkIQ if chosen) and stops. Two checks before you call Stage 1 done:
 
@@ -153,7 +153,7 @@ Every skill is idempotent. Saying a phrase again on a half-done project finishes
 
 | When | Command | Minimum role | Why the CLI can't |
 |---|---|---|---|
-| Stage 1, registration | `a365 setup all …` (copy from the prompt) | Agent ID Developer | Signs in through the Windows broker, which needs a real window |
+| Stage 1, registration | `a365 setup all …` (copy from the prompt) | Agent ID Administrator | Signs in through the Windows broker, which needs a real window |
 | Stage 2, blueprint path | `a365 setup permissions bot` | Global Administrator | Same broker, for the OAuth2 grant, plus a `y/N` prompt |
 | Stage 2, both paths | `a365 publish` (`--aiteammate true` on the blueprint path) | None | Block-buffers its output under chat tools and looks hung |
 | Stage 2 and 3 | Teams Developer Portal, admin center, Purview | As in each stage | Portal-only; no API exists |

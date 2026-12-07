@@ -42,7 +42,9 @@ internal static class Agent365Checks
         await VerifyOboAsync(false);
         await VerifyOboAsync(true);
         await VerifyOboAsync(false, graph: true);
-        ExpectFailure(() => new Agent365OboTokenProvider(
+        await VerifyOboAsync(true, graph: true);
+        await VerifyOboAsync(false, delegated: true);
+        ExpectFailure(() => new Agent365AgentTokenProvider(
             new Agent365Tokens(new Dictionary<string, string>(), tenant, user, upn),
             OfflineOboHandler.Blueprint, OfflineOboHandler.Blueprint, "offline-secret"));
         var named = new WorkIqTool(function, "mcp_MailTools");
@@ -117,22 +119,24 @@ internal static class Agent365Checks
         Console.WriteLine("Agent 365 token guards, exporter failure reporting and manual tracing checks passed offline.");
     }
 
-    private static async Task VerifyOboAsync(bool wrongClient, bool graph = false)
+    private static async Task VerifyOboAsync(bool wrongClient, bool graph = false, bool delegated = false)
     {
-        using var handler = new OfflineOboHandler { ReturnWrongClient = wrongClient, GraphResource = graph };
+        using var handler = new OfflineOboHandler { ReturnWrongClient = wrongClient, GraphResource = graph, ReturnDelegated = delegated };
         var tokens = new Agent365Tokens(new Dictionary<string, string> { [OfflineOboHandler.Blueprint] = handler.UserToken },
             OfflineOboHandler.Tenant, OfflineOboHandler.User, OfflineOboHandler.Upn);
-        var provider = new Agent365OboTokenProvider(tokens, OfflineOboHandler.Blueprint, OfflineOboHandler.Agent,
+        var provider = new Agent365AgentTokenProvider(tokens, OfflineOboHandler.Blueprint, OfflineOboHandler.Agent,
             "offline-secret", handler);
-        if (wrongClient)
+        if (wrongClient || delegated)
         {
-            try { await provider.GetAsync(); }
+            try { await (graph ? provider.GetGraphAsync() : provider.GetTelemetryAsync()); }
             catch (InvalidOperationException error) when (handler.TokenRequests == 2 &&
                 error.Message.StartsWith("Token identity", StringComparison.Ordinal)) { return; }
-            throw new InvalidOperationException("The exporter accepted a token for the wrong client.");
+            throw new InvalidOperationException(delegated
+                ? "The exporter accepted a delegated token, which the S2S route rejects."
+                : "A token for the wrong client was accepted.");
         }
         if (graph) { await provider.GetGraphAsync(); await provider.GetGraphAsync(); }
-        else { await provider.GetAsync(); await provider.GetAsync(); }
+        else { await provider.GetTelemetryAsync(); await provider.GetTelemetryAsync(); }
         if (handler.TokenRequests != 2)
             throw new InvalidOperationException("The OBO provider did not cache its validated token.");
     }

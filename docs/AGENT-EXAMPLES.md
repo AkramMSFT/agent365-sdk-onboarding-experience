@@ -9,8 +9,8 @@ node .\tools\prepare-workspace.mjs --example java-tool-agent --destination ..\my
 
 | Example ID | Language | Runtime | What it demonstrates |
 | --- | --- | --- | --- |
-| `dotnet-tool-agent` | C# | .NET 8 | Small Agent Framework console agent and offline SDK test |
-| `dotnet-agent365-lab` | C# | .NET 8 | Extended opt-in Teams, Work IQ, telemetry, agent mailbox and Purview patterns |
+| `dotnet-tool-agent` | C# | .NET 10 | Small Agent Framework console agent and offline SDK test |
+| `dotnet-agent365-lab` | C# | .NET 10 | Extended opt-in Teams, Work IQ, telemetry, agent mailbox and Purview patterns |
 | `nodejs-tool-agent` | JavaScript | Node.js 24+ | OpenAI Agents SDK tools and an in-memory model/tool/model turn |
 | `python-teammate` | Python | Python 3.12 | Authenticated aiohttp host and pinned Agent Framework/SDK contracts |
 | `java-tool-agent` | Java | JDK 21, Maven 3.9+ | Gson/HttpClient console model/tool loop with JUnit/loopback tests |

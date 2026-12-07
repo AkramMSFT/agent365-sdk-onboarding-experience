@@ -43,11 +43,12 @@ hooks:
 | Blueprint, its sponsor, owner and principal | IAM team | Agent ID Developer | `--plan`, steps 1 and 2 |
 | Trust for the pipeline: a GitHub federated credential | IAM team | Agent ID Developer | `--plan`, step 3 |
 | Inheritable permissions | IAM team | Agent ID Developer | `--plan`, step 4 |
-| Tenant-wide consent, observability included | IAM team | Cloud Application Administrator or Application Administrator | `--plan`, step 5 |
+| Tenant-wide consent | IAM team | AI Administrator, Cloud Application Administrator or Application Administrator | `--plan`, step 5 |
 | Readiness check and hand-off file | IAM team | Global Reader | `--check --write-handoff` |
 | Project configuration from the hand-off | Engineering | none in Entra | `--use-handoff` |
 | Agent identity | Engineering's pipeline | none: it signs in as the blueprint | `register-agent.mjs` in GitHub Actions |
-| Observability application role, only when needed | Engineering asks an administrator | Application Administrator | `grant-observability.mjs --grant` |
+| Registration of each new agent identity with Agent 365 | Engineering | Agent ID Developer (to be confirmed in a live run) | `a365 setup all --agent-registration-only` |
+| Observability application role, only if export is still refused | Engineering asks an administrator | Application Administrator | `grant-observability.mjs --grant` |
 | Observability, Work IQ and hosting code | Engineering | none in Entra | the usual skills, minus their `a365 setup` commands |
 | Messaging endpoint on the blueprint, new consent | IAM team | Agent ID Developer; consent as above | a written request from engineering |
 | Package upload and activation | Microsoft 365 administrator | AI Administrator | as in the guide |
@@ -66,7 +67,7 @@ run with an account that is not a Global Administrator has not been done yet.
 ## Rules for this path
 
 - **Never run `a365 setup all`, `a365 setup blueprint` or `a365 setup permissions` in this
-  project.** They need rights over the blueprint that engineering does not hold, and `setup all`
+  project**, except `a365 setup all --agent-registration-only` in step 6 of Phase 2. They need rights over the blueprint that engineering does not hold, and `setup all`
   would try to create a second blueprint. When another skill reaches one of those steps, write
   the request for the IAM team instead: the command they run, or the scopes to consent, and why.
   Then carry on with the code.
@@ -117,7 +118,9 @@ run with an account that is not a Global Administrator has not been done yet.
    value already there unless the user confirms `--force`.
 2. Run the printed `gh variable set` commands, with the agent's display name filled in. Ask the
    user for it.
-3. Create the GitHub environment the hand-off names. The federated credential trusts only it.
+3. Create the GitHub environment the hand-off names, and protect it: deployment branches limited
+   to `main`, and required reviewers. The federated credential trusts only that environment, so
+   its rules decide who can get a blueprint token.
 4. Copy `.a365-kit/addons/iam-provisioning/references/register-agent.yml` to
    `.github/workflows/register-agent.yml`. The agent enters the Agent 365 registry when
    it is uploaded and activated in the Microsoft 365 admin center, as in the guide.
@@ -129,11 +132,19 @@ run with an account that is not a Global Administrator has not been done yet.
    node .a365-kit/iam-provisioning.mjs --use-handoff a365.handoff.json --identity <id>
    ```
 
-6. Continue with observability, Work IQ and hosting, following the rules above. Agent identities
-   inherit the observability consent. An exporter that signs in as the blueprint itself, as the
-   Java add-on does, also needs the observability application role on the blueprint. If spans are
-   rejected with 401 or 403, run `node .a365-kit/grant-observability.mjs --check` and hand the
-   `--grant` command it prints to an Application Administrator; the pipeline cannot assign roles.
+6. Register the identity with Agent 365. An Entra agent identity alone is not an Agent 365
+   agent, and telemetry from an unregistered identity is refused. This is the one `a365 setup`
+   command allowed in this path, because it registers the agent and changes no permission:
+
+   ```bash
+   a365 setup all --agent-registration-only
+   ```
+
+7. Continue with observability, Work IQ and hosting, following the rules above. Telemetry is
+   exported over the S2S route with an app-only token and needs no permission once the agent is
+   registered. If export still returns 403 `insufficient_scope`, run
+   `node .a365-kit/grant-observability.mjs --check` and hand the `--grant` command it prints to
+   an Application Administrator; the pipeline cannot assign roles.
 
 ## Errors
 

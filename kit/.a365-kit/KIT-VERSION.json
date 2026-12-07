@@ -1,9 +1,9 @@
 {
-  "kitVersion": "0.2.13",
+  "kitVersion": "0.3.0",
   "upstreamRepo": "microsoft/agent365-skills",
-  "upstreamVersion": "1.0.2",
-  "upstreamCommit": "07a0304",
-  "builtUtc": "2026-10-13T08:12:40Z",
+  "upstreamVersion": "1.1.0",
+  "upstreamCommit": "412396f",
+  "builtUtc": "2026-12-06T04:08:53Z",
   "updateSource": "https://github.com/AkramMSFT/agent365-sdk-onboarding-experience/releases/latest/download/agent365-onboarding-kit-latest.zip",
   "skills": [
     "a365-code-validator",

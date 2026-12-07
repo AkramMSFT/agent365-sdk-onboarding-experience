@@ -83,17 +83,17 @@ async function run(argv, graph, extra = {}) {
 
 test('check reports what is missing and writes nothing', async () => {
   const g = fakeGraph();
-  const r = await run(['--check'], g);
+  const r = await run(['--check', '--principals', 'identity', '--delegated'], g);
   assert.equal(r.code, EXIT.missing);
   assert.match(r.out, /Application role on the agent identity\s+MISSING/);
   assert.match(r.out, /Delegated consent on the blueprint\s+MISSING/);
-  assert.match(r.out, /--grant --principals identity/);
+  assert.match(r.out, /--grant --principals identity --delegated/);
   assert.equal(g.writes.length, 0);
 });
 
 test('grant assigns the role to the agent identity and creates the delegated consent', async () => {
   const g = fakeGraph();
-  const r = await run(['--grant', '--yes'], g);
+  const r = await run(['--grant', '--yes', '--principals', 'identity', '--delegated'], g);
   assert.equal(r.code, EXIT.ok, r.err);
   assert.deepEqual(g.writes.map(w => `${w.method} ${w.path}`), [
     `POST /v1.0/servicePrincipals/${ID_SP}/appRoleAssignments`,
@@ -105,7 +105,7 @@ test('grant assigns the role to the agent identity and creates the delegated con
 
 test('an existing tenant-wide consent keeps its scopes when the role is added', async () => {
   const g = fakeGraph({ grants: [{ id: 'g1', clientId: BP_SP, resourceId: OBS_SP, consentType: 'AllPrincipals', scope: 'Other.Scope' }] });
-  const r = await run(['--grant', '--yes', '--principals', 'identity'], g);
+  const r = await run(['--grant', '--yes', '--principals', 'identity', '--delegated'], g);
   assert.equal(r.code, EXIT.ok, r.err);
   const patch = g.writes.find(w => w.method === 'PATCH');
   assert.equal(patch.path, '/v1.0/oauth2PermissionGrants/g1');
@@ -114,7 +114,7 @@ test('an existing tenant-wide consent keeps its scopes when the role is added', 
 
 test('a per-user consent is never modified; a tenant-wide one is created', async () => {
   const g = fakeGraph({ grants: [{ id: 'u1', clientId: BP_SP, resourceId: OBS_SP, consentType: 'Principal', scope: ROLE }] });
-  const r = await run(['--grant', '--yes'], g);
+  const r = await run(['--grant', '--yes', '--principals', 'identity', '--delegated'], g);
   assert.equal(r.code, EXIT.ok, r.err);
   assert.ok(!g.writes.some(w => w.path.endsWith('/u1')));
   assert.ok(g.writes.some(w => w.method === 'POST' && w.path === '/v1.0/oauth2PermissionGrants'));
@@ -135,10 +135,29 @@ test('nothing is written when everything is already granted', async () => {
     assignments: { [ID_SP]: [{ resourceId: OBS_SP, appRoleId: ROLE_ID }] },
     grants: [{ id: 'g1', clientId: BP_SP, resourceId: OBS_SP, consentType: 'AllPrincipals', scope: ROLE }],
   });
-  const r = await run(['--grant', '--yes'], g);
+  const r = await run(['--grant', '--yes', '--principals', 'identity', '--delegated'], g);
   assert.equal(r.code, EXIT.ok);
   assert.match(r.out, /Nothing to do/);
   assert.equal(g.writes.length, 0);
+});
+
+test('by default only the blueprint application role is checked, never the delegated consent', async () => {
+  const g = fakeGraph();
+  const r = await run(['--check'], g);
+  assert.equal(r.code, EXIT.missing);
+  assert.match(r.out, /Application role on the blueprint\s+MISSING/);
+  assert.doesNotMatch(r.out, /Delegated consent|agent identity\s+MISSING/);
+  assert.match(r.out, /--grant --principals blueprint$/m);
+  assert.match(r.out, /S2S route needs none of this/);
+  assert.equal(g.writes.length, 0);
+});
+
+test('by default the grant assigns the role to the blueprint only', async () => {
+  const g = fakeGraph();
+  const r = await run(['--grant', '--yes'], g);
+  assert.equal(r.code, EXIT.ok, r.err);
+  assert.deepEqual(g.writes.map(w => `${w.method} ${w.path}`), [`POST /v1.0/servicePrincipals/${BP_SP}/appRoleAssignments`]);
+  assert.deepEqual(g.writes[0].body, { principalId: BP_SP, resourceId: OBS_SP, appRoleId: ROLE_ID });
 });
 
 test('without --yes and without a terminal it refuses and writes nothing', async () => {
@@ -158,7 +177,7 @@ test('declining the prompt writes nothing', async () => {
 
 test('insufficient privileges hand the admin the consent link and PowerShell', async () => {
   const g = fakeGraph({ deny: new Set([ID_SP, 'grant']) });
-  const r = await run(['--grant', '--yes'], g);
+  const r = await run(['--grant', '--yes', '--principals', 'identity', '--delegated'], g);
   assert.equal(r.code, EXIT.grantFailed);
   assert.match(r.err, /lacks the role/);
   assert.match(r.err, /v2\.0\/adminconsent\?client_id=33333333-3333-3333-3333-333333333333&scope=api%3A%2F%2F9b975845/);
@@ -168,7 +187,7 @@ test('insufficient privileges hand the admin the consent link and PowerShell', a
 
 test('a 409 on the role assignment counts as already present', async () => {
   const g = fakeGraph({ conflict: new Set([ID_SP]), grants: [{ id: 'g1', clientId: BP_SP, resourceId: OBS_SP, consentType: 'AllPrincipals', scope: ROLE }] });
-  const r = await run(['--grant', '--yes'], g);
+  const r = await run(['--grant', '--yes', '--principals', 'identity', '--delegated'], g);
   assert.match(r.out, /already present: application role on the agent identity/);
 });
 
@@ -186,14 +205,14 @@ test('a tenant without the observability service principal gets the create comma
 });
 
 test('missing inheritance is reported after a successful grant', async () => {
-  const r = await run(['--grant', '--yes'], fakeGraph({ inheritable: [] }));
+  const r = await run(['--grant', '--yes', '--principals', 'identity', '--delegated'], fakeGraph({ inheritable: [] }));
   assert.equal(r.code, EXIT.ok);
   assert.match(r.out, /Inherited by agent identities\s+no/);
   assert.match(r.out, /does not list the observability API among its inheritable permissions/);
 });
 
 test('print-commands calls nothing and prints both hand-offs', async () => {
-  const r = await run(['--print-commands', '--principals', 'identity,blueprint'], null);
+  const r = await run(['--print-commands', '--principals', 'identity,blueprint', '--delegated'], null);
   assert.equal(r.code, EXIT.ok);
   assert.match(r.out, /adminconsent/);
   assert.match(r.out, /Connect-MgGraph -TenantId '11111111/);
@@ -215,7 +234,7 @@ test('print-commands says why there is no consent link when the blueprint appId 
   const saved = configs['a365.generated.config.json'];
   configs['a365.generated.config.json'] = { agentBlueprintServicePrincipalObjectId: BP_SP, agenticAppId: ID_SP };
   try {
-    const r = await run(['--print-commands'], null);
+    const r = await run(['--print-commands', '--delegated'], null);
     assert.equal(r.code, EXIT.ok);
     assert.doesNotMatch(r.out, /adminconsent/);
     assert.match(r.out, /blueprint appId is unknown/);
@@ -223,9 +242,9 @@ test('print-commands says why there is no consent link when the blueprint appId 
 });
 
 test('the suggested grant command keeps the options the check was given', async () => {
-  const r = await run(['--check', '--tenant', TENANT, '--config-dir', 'my agent'], fakeGraph());
+  const r = await run(['--check', '--tenant', TENANT, '--config-dir', 'my agent', '--principals', 'identity', '--delegated'], fakeGraph());
   assert.equal(r.code, EXIT.missing);
-  assert.match(r.out, new RegExp(`--grant --principals identity --config-dir "my agent" --tenant ${TENANT}$`, 'm'));
+  assert.match(r.out, new RegExp(`--grant --principals identity --delegated --config-dir "my agent" --tenant ${TENANT}$`, 'm'));
 });
 
 test('a grant that is not visible at first is re-read before it is reported', async () => {

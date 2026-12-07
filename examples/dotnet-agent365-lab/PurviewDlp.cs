@@ -37,12 +37,12 @@ internal sealed class PurviewDlp : IDisposable
         var raw = configuration["ENABLE_PURVIEW_DLP"] ?? "false";
         if (!bool.TryParse(raw, out var enabled)) throw new ArgumentException("ENABLE_PURVIEW_DLP must be true or false.");
         var gate = new object();
-        Agent365OboTokenProvider? provider = null;
+        Agent365AgentTokenProvider? provider = null;
         Task<string> GraphToken(CancellationToken cancellationToken)
         {
             lock (gate)
             {
-                provider ??= new Agent365OboTokenProvider(
+                provider ??= new Agent365AgentTokenProvider(
                     new Agent365Tokens(".a365-tokens.local.json", Required("Agent365Observability:TenantId"),
                         Required("Agent365Local:UserId"), Required("Agent365Local:UserPrincipalName"),
                         Required("Agent365Local:OperatorClientAppId")),

@@ -1,22 +1,21 @@
 ---
 name: grant-observability-access
 description: >
-  Checks and grants the Agent 365 observability permission (Agent365.Observability.OtelWrite
-  on the Observability API, which some tenants show as "maven-prod") for an onboarded agent:
-  the delegated consent on the blueprint and the application role on the agent identity, and
-  on the blueprint when the agent's exporter signs in with the blueprint's own credentials
-  (Java, Go, Rust, or any client-credentials exporter). Read-only check first; the grant needs
-  an administrator signed in to az, who confirms it. Use when setup says "An administrator must
-  grant the blueprint consent for maven-prod [Agent365.Observability.OtelWrite]", when span
-  export returns 401 or 403, or when the user says "grant observability access", "fix the
-  maven permission" or "the agent's telemetry is not authorised". Kit add-on, not part of
-  Microsoft's skills.
+  Fallback for Agent 365 telemetry that is refused with 403 insufficient_scope after the agent is
+  registered. Checks and grants the application role Agent365.Observability.OtelWrite (on the
+  Observability API, which some tenants show as "maven-prod") on the blueprint, and, only when
+  asked, on an agent identity that is not registered or the delegated consent for an agent that
+  still exports on the delegated route. A registered agent exporting over the S2S route needs
+  none of this. Read-only check first; the grant needs an administrator signed in to az, who
+  confirms it. Use when span export returns 403 after `a365 setup all --agent-registration-only`,
+  or when the user says "grant observability access", "fix the maven permission" or "the agent's
+  telemetry is not authorised". Kit add-on, not part of Microsoft's skills.
 compatibility:
   - claude-code
   - vscode-copilot
   - github-copilot-cli
 user-invocable: true
-argument-hint: "Optional: identity | blueprint | identity,blueprint"
+argument-hint: "Optional: blueprint | identity | blueprint,identity"
 allowed-tools: Read, Bash, AskUserQuestion
 model: sonnet
 hooks:
@@ -31,23 +30,37 @@ hooks:
 > **Trigger phrases:**
 > - "grant observability access to this agent"
 > - "fix the maven-prod permission"
-> - "the blueprint needs consent for Agent365.Observability.OtelWrite"
-> - "telemetry export returns 401 / 403"
+> - "telemetry export returns 403 insufficient_scope"
 
-> **This is a kit add-on.** It does what `a365 setup all` does for this one permission when the
-> person running setup is a Global Administrator, and it hands the rest to an administrator
-> when they are not. Not one of Microsoft's skills.
+> **This is a kit add-on, and a fallback.** Agent 365 telemetry is exported over the S2S route
+> with a token issued to the agent itself. A registered blueprint agent or AI Teammate needs no
+> `Agent365.Observability.OtelWrite` permission, and a365 CLI 2.0 no longer asks for it. Not one
+> of Microsoft's skills.
+
+## Before granting anything
+
+1. Run `node .a365-kit/status.mjs` to see the registration and telemetry route. A `maven-prod`
+   consent message from an older `a365` CLI is not a blocker. If that message is
+   the only reason the user is here, say so and stop.
+2. If span export returns 403, make sure the agent is registered first:
+
+   ```bash
+   a365 setup all --agent-registration-only
+   ```
+
+   Restart the agent and send one message. Continue below only if export still returns 403
+   `insufficient_scope`.
 
 ## What it grants, and to whom
 
-| Grant | Needed by | Principal |
+| Grant | When | Principal |
 |---|---|---|
-| Delegated consent for `Agent365.Observability.OtelWrite`, tenant-wide | OBO and agentic-user agents | the blueprint; agent identities inherit it |
-| Application role `Agent365.Observability.OtelWrite` | S2S agents using the SDK token chain | the agent identity |
-| Application role `Agent365.Observability.OtelWrite` | exporters that sign in with the blueprint's client id and secret | the blueprint |
+| Application role `Agent365.Observability.OtelWrite` | export still refused after registration, Microsoft's documented fallback | the blueprint (default) |
+| Application role `Agent365.Observability.OtelWrite` | an agent identity that is not registered with Agent 365, such as one an IAM pipeline created | the agent identity (`--principals identity`) |
+| Delegated consent for `Agent365.Observability.OtelWrite`, tenant-wide | an existing agent that still exports on the delegated route (`--delegated`) | the blueprint; agent identities inherit it |
 
-The Java add-on's `TokenProvider` signs in as the blueprint, and so do the Go and Rust examples
-when wired the same way. Their spans are rejected until the **blueprint** holds the role.
+Never add the delegated consent to a new agent: move it to the S2S route with the
+`instrument-observability` skill instead.
 
 An Entra access package can deliver the same role with approvals and expiry. That is a
 governance choice, not a requirement. `.a365-kit/shared/observability-access-package.md` covers it.
@@ -56,11 +69,9 @@ governance choice, not a requirement. `.a365-kit/shared/observability-access-pac
 
 1. Confirm `a365.generated.config.json` exists in the project root. Without it, stop: run
    `a365-setup` first.
-2. Choose the principals:
-   - `identity` by default.
-   - Add `blueprint` when the project is Java, Go or Rust, or when its exporter reads the
-     blueprint client secret (`AGENT365_CLIENT_SECRET`, `agentBlueprintClientSecret`).
-   - Say which you chose and why.
+2. Choose the principals: `blueprint` by default. Add `identity` only for an unregistered agent
+   identity, and `--delegated` only for an agent that still exports on the delegated route. Say
+   which you chose and why.
 3. Run the check. It only reads from Microsoft Graph:
 
    ```bash
@@ -74,11 +85,12 @@ governance choice, not a requirement. `.a365-kit/shared/observability-access-pac
 ## Phase 2 -- Grant (administrator)
 
 The grant writes to the tenant, so an administrator signs in and confirms it, as with blueprint
-and Agent ID creation. Tell the user, verbatim, filling in the principals:
+and Agent ID creation. Tell the user, verbatim, filling in the options:
 
-> An administrator runs this in a terminal in this folder. The delegated consent needs a Cloud
-> Application Administrator, Application Administrator or Global Administrator; the application
-> role needs an Application Administrator or Global Administrator.
+> An administrator runs this in a terminal in this folder. The application role needs an
+> Application Administrator or Global Administrator; the delegated consent, when asked for,
+> needs an AI Administrator, Cloud Application Administrator, Application Administrator or Global
+> Administrator.
 >
 > ```
 > az login --tenant <tenantId from a365.config.json>
@@ -86,7 +98,7 @@ and Agent ID creation. Tell the user, verbatim, filling in the principals:
 > ```
 >
 > It shows what it will grant and asks before changing anything. If the account lacks a role,
-> it prints an admin-consent link and a PowerShell alternative to hand to someone who has it.
+> it prints a PowerShell alternative to hand to someone who has it.
 
 If the signed-in user is that administrator and says so, you may run the command yourself with
 `--yes` after they approve in chat. Never pass `--yes` without that approval.
@@ -96,18 +108,15 @@ Do not use `a365 setup all` again to fix only this permission: it can issue a ne
 ## Phase 3 -- Verify
 
 1. Run the Phase 1 check again. Every line must read `granted`.
-2. If it reports `Inherited by agent identities  no`, the delegated consent will not reach agent
-   identities. An Agent ID Administrator or Global Administrator re-runs the permissions step of
-   `a365 setup`.
-3. Restart the agent, so it requests a new token that carries the role, and send one message.
+2. Restart the agent, so it requests a new token that carries the role, and send one message.
    The exporter should log a 2xx for the span batch. Activity can take several minutes to appear.
 
 ## Summary to show the user
 
 ```
 Observability API     <display name> (<object id>)
-Delegated consent     granted | missing        blueprint <appId>
-Application role      granted | missing        agent identity <object id>
-Application role      granted | missing | n/a  blueprint <object id>
+Application role      granted | missing        blueprint <object id>
+Application role      granted | missing | n/a  agent identity <object id>
+Delegated consent     granted | missing | n/a  blueprint <appId>
 Next                  restart the agent and send a test message
 ```

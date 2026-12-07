@@ -139,13 +139,13 @@ written by `a365 setup`**, or the agent traces every turn and exports none of it
 
 Tell the user the exporter is on and that the value is read at startup.
 Require the actual instance appId in `AGENT365_AGENT_ID`; do not silently fall back to a
-blueprint ID. The supplied client-credentials token provider uses the S2S
-`/observabilityService` route. OBO requires a different token provider, not just a flag.
+blueprint ID. The exporter uses the S2S `/observabilityService` route with an app-only token
+issued to that agent identity (`TokenProvider.getAgentToken`), as Agent 365 requires in every auth
+mode.
 
-That token provider signs in as the **blueprint**, so the blueprint needs the
-`Agent365.Observability.OtelWrite` application role or every export returns 401 or 403. Check it
-with `node .a365-kit/grant-observability.mjs --check --principals blueprint` and, if it is
-missing, follow the `grant-observability-access` add-on.
+A registered agent needs no `Agent365.Observability.OtelWrite` permission. If export returns 403,
+run `a365 setup all --agent-registration-only`; only if it still returns 403 `insufficient_scope`,
+follow the `grant-observability-access` add-on.
 
 ## Phase 6: Tools -- what is possible
 

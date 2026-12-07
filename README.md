@@ -55,7 +55,7 @@ Each path works somewhere, but none works everywhere, so trying the skills often
 
 | | Why |
 |---|---|
-| **.NET SDK 8+** | the `a365` CLI is a .NET global tool, so you need the SDK, not just the runtime |
+| **.NET SDK 10** | the `a365` CLI is a .NET global tool, so you need the SDK, not just the runtime. Microsoft's skills require 10, since .NET 8 support ended in November 2026 |
 | **`a365` CLI** | creates the blueprint and Entra identity |
 | **Azure CLI**, signed in | tenant sign-in and app registration |
 | **Node.js 18+** | runs the kit's prerequisite check, validators and tools |
@@ -68,7 +68,7 @@ You do not have to get this right first time: the launcher in step 2 of the Quic
 **Windows:**
 
 ```powershell
-winget install --id Microsoft.DotNet.SDK.8 -e
+winget install --id Microsoft.DotNet.SDK.10 -e
 dotnet tool install -g Microsoft.Agents.A365.DevTools.Cli
 winget install --id Microsoft.AzureCLI -e
 az login --allow-no-subscriptions
@@ -121,23 +121,32 @@ Everything else is generated during onboarding. Do not invent blueprint ids, sec
 
 ### Roles you need
 
-**A Global Administrator can do every step alone**, and setup then grants consent in the same run. Running the kit itself needs no role. To split the work, these are the least roles each step needs:
+**Registering an agent, its telemetry and publishing it need no Global Administrator** with `a365` CLI 2.0 or later. Running the kit itself needs no role. These are the least roles each step needs:
 
 | Step | Minimum role |
 |---|---|
 | Install the kit, start your CLI, check the tenant | None |
-| Register: blueprint, agent identity and the default OBO grants | Agent ID Developer |
-| Register: tenant-wide consent for the blueprint's permissions | Cloud Application Administrator or Application Administrator, who opens the links setup prints |
+| Register: blueprint, its client secret, agent identity and registration | Agent ID Administrator; Agent ID Developer when no client secret is added |
+| Register: tenant-wide consent for the blueprint's permissions | AI Administrator, Cloud Application Administrator or Application Administrator, who opens the link setup prints |
 | Register: S2S grants, only with `--authmode s2s` | Application Administrator |
 | Work IQ and Teams permissions: `a365 setup permissions mcp` and `bot` | Global Administrator |
 | Upload and activate in the Microsoft 365 admin center | AI Administrator |
 | Purview DLP | Cloud Application Administrator, and a Purview role such as Compliance Administrator for the policy |
 
-Microsoft's Agent 365 pages name a Global Administrator for consent, because that is the only role the `a365` CLI checks for before granting it itself. Microsoft Entra documents the narrower consent roles above. The kit's end-to-end runs used a Global Administrator, so if a narrower role is refused, ask one. The [guide](GUIDE.md#roles-who-can-do-each-step) gives the role for every step.
+Verified live: an account with Agent ID Administrator and AI Administrator, and none of Global, Application, Cloud Application or Privileged Role Administrator, ran `a365 setup all`, granted the consent from the printed link and exported telemetry.
 
-**An IAM team owns the blueprint**, with the `iam-provisioning` add-on: the developer needs no Entra role, only admin access to the GitHub repository. The IAM team needs Agent ID Developer, and a Cloud Application Administrator or Application Administrator grants consent once per blueprint. A Global Administrator can do the IAM team's part alone. See [`docs/IAM-PROVISIONING.md`](docs/IAM-PROVISIONING.md).
+- `a365 setup all` adds a client secret to the blueprint, and Microsoft Entra requires Agent ID Administrator for that; Agent ID Developer can add only federated credentials. Microsoft's CLI reference names Agent ID Developer as the minimum, which has not been tried on its own.
+- If the tenant setting **Users can create agent blueprints** is on, any user can create a blueprint.
+- Whoever creates a blueprint becomes its owner, and owners can create agent identities for it with no Agent ID role.
+- Before CLI 2.0 the CLI created agent identities with tenant-wide permissions on its own app, so in practice a Global Administrator ran setup. Update with `dotnet tool update -g Microsoft.Agents.A365.DevTools.Cli`.
+- Microsoft's Agent 365 pages name a Global Administrator for consent, because that is the role the CLI checks before granting consent itself; with any other role it prints the link. Microsoft Entra documents the narrower roles above.
+- Microsoft documents a Global Administrator for `a365 setup permissions mcp` and `bot`; a narrower role has not been tried.
 
-Sources: Microsoft's [CLI setup reference](https://learn.microsoft.com/en-us/microsoft-agent-365/developer/reference/cli/setup), [Create an agent identity blueprint](https://learn.microsoft.com/en-us/entra/agent-id/create-blueprint), [Grant tenant-wide admin consent](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent) and [agent administrator roles](https://learn.microsoft.com/en-us/microsoft-365/admin/manage/agent-roles-perms).
+The [guide](GUIDE.md#roles-who-can-do-each-step) gives the role for every step.
+
+**An IAM team owns the blueprint**, with the `iam-provisioning` add-on: the developer needs no Entra role, only admin access to the GitHub repository. The IAM team needs Agent ID Developer, since the blueprint uses a federated credential and no secret, and an AI Administrator, Cloud Application Administrator or Application Administrator grants consent once per blueprint. See [`docs/IAM-PROVISIONING.md`](docs/IAM-PROVISIONING.md).
+
+Sources: Microsoft's [CLI setup reference](https://learn.microsoft.com/en-us/microsoft-agent-365/developer/reference/cli/setup), [CLI changelog](https://github.com/microsoft/Agent365-devTools/blob/main/CHANGELOG.md), [Create an agent identity blueprint](https://learn.microsoft.com/en-us/entra/agent-id/create-blueprint), [Grant tenant-wide admin consent](https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/grant-admin-consent) and [agent administrator roles](https://learn.microsoft.com/en-us/microsoft-365/admin/manage/agent-roles-perms).
 
 ## Quick start
 
@@ -207,7 +216,7 @@ Say *Update the Agent 365 kit.* in your CLI, or run the launcher:
 ./agent365-kit.sh --update
 ```
 
-Only the kit's own files are replaced. Your agent, `.env`, configuration and any skills you added stay as they are. A fix in a new release reaches an agent you onboarded earlier when you ask for that capability again; the release notes say which phrase to use.
+Only the kit's own files are replaced. Your agent, `.env`, configuration and any skills you added stay as they are. From kit 0.3.0 the launcher checks the download against the `.sha256` file each release publishes beside the zip, and changes nothing if they differ. A fix in a new release reaches an agent you onboarded earlier when you ask for that capability again; the release notes say which phrase to use.
 
 > Kits older than 0.2.12 cannot update a project inside a OneDrive folder on Windows. Extract
 > the new kit zip over the project once, as in step 1 of the Quick start; later updates work.
@@ -220,7 +229,7 @@ Only the kit's own files are replaced. Your agent, `.env`, configuration and any
 | One shell or CI job | `$env:A365_KIT_UPDATE_SOURCE = '<zip-or-url>'` | `export A365_KIT_UPDATE_SOURCE=<zip-or-url>` |
 | Every update in this project | `.\agent365-kit.ps1 -SetUpdateSource <zip-or-url>` | `./agent365-kit.sh --set-update-source <zip-or-url>` |
 
-Setting a project source writes `a365-kit.config.json`. Commit it so the whole team updates from the same place, as long as the URL or path holds no credentials. A network share holding `agent365-onboarding-kit-latest.zip` works with no web server at all.
+Setting a project source writes `a365-kit.config.json`. Commit it so the whole team updates from the same place, as long as the URL or path holds no credentials. A network share holding `agent365-onboarding-kit-latest.zip` works with no web server at all. Publish `<zip>.sha256` beside the zip on a web mirror, holding the SHA-256 hash as the release's own `.sha256` file does; without it, an update from a URL needs `-AllowUnverifiedUpdate` (`--allow-unverified-update` in bash). A file path is checked when a `.sha256` file sits beside it. When `a365-kit.config.json` sets the source, the launcher says so before updating.
 
 ## Start from a sample instead
 
@@ -265,8 +274,9 @@ Each stage has a phrase. You do not need to know skill names.
 | *Add Purview DLP to my agent.* | Purview blocks sensitive prompts before the model and can audit replies (Microsoft's `purview-dlp-integration`) |
 | *Onboard this Java agent.* | Hosting layer and telemetry for Java, which has no Microsoft SDK |
 | *Let me test this agent locally.* | A loopback-only dev channel, so you can chat with the agent with no tenant, tunnel or Teams |
+| *Show the Agent 365 status of this agent.* | A read-only table of the blueprint, identity, registration and telemetry route, with the next step for anything missing |
 | *Update the Agent 365 kit.* | Updates the kit in place, leaving your agent untouched |
-| *Grant observability access to this agent.* | Checks and grants the observability permission setup asks an administrator for (`maven-prod`) |
+| *Grant observability access to this agent.* | Fallback when telemetry is still refused with 403 after the agent is registered: checks and grants the observability role on the blueprint |
 | *Onboard this agent with separation of duties.* | The IAM team creates the blueprint; a GitHub pipeline creates the agent identity with no secret |
 
 ### Example
@@ -308,7 +318,7 @@ From there it previews `a365 setup all` with `--dry-run`, shows exactly what wil
 | `add-lab-tools` | Local in-process utilities an agent otherwise lacks: web fetch, encoders, hashing, text transforms. Opt-in and dual-use. |
 | `add-java-agent` | Java has no Agent 365 SDK. Adds the HTTP host, inbound token validation, and a direct OTLP exporter. |
 | `a365-kit` | Kit maintenance from inside your CLI: prerequisites, versions, in-place update, update source. |
-| `grant-observability-access` | `a365 setup all` grants the observability permission only when a Global Administrator runs it. Checks what is missing without changing anything, then grants it once an administrator signs in and confirms, including the blueprint role that Java, Go and Rust exporters need. |
+| `grant-observability-access` | A registered agent exporting over the S2S route needs no observability permission. When export is still refused with 403, checks what is missing without changing anything, then grants the observability role on the blueprint once an administrator signs in and confirms. |
 | `iam-provisioning` | `a365 setup all` needs one person who can create identities and consent to permissions. Prints the IAM team's Graph requests, checks the blueprint read-only, and hands engineering identifiers only. A GitHub workflow template then creates the agent identity through a federated credential. |
 | `test-local-channel` | Microsoft's `test-local` targets AI Teammates only, so a blueprint agent had no local test path: its host rejects every unauthenticated request. Adds a loopback-only dev channel on its own port, off unless `A365_DEV_CHANNEL=true`. |
 
@@ -343,9 +353,9 @@ Seven runnable starters, each with an offline mode that needs no key and no tena
 
 | Example | Language | What it shows |
 |---|---|---|
-| `python-teammate` | Python 3.12 | Authenticated aiohttp host, pinned Agent Framework and SDK contracts, token store and telemetry, optional Work IQ |
-| `dotnet-agent365-lab` | C# / .NET 8 | Opt-in Teams host, Work IQ, telemetry, agent mailbox and Purview patterns with offline checks |
-| `dotnet-tool-agent` | C# / .NET 8 | Small Agent Framework console agent with an offline SDK self-test |
+| `python-teammate` | Python 3.12 | Authenticated aiohttp host, pinned Agent Framework and SDK contracts, app-only telemetry over the S2S route, optional Work IQ |
+| `dotnet-agent365-lab` | C# / .NET 10 | Opt-in Teams host, Work IQ, telemetry, agent mailbox and Purview patterns with offline checks |
+| `dotnet-tool-agent` | C# / .NET 10 | Small Agent Framework console agent with an offline SDK self-test |
 | `nodejs-tool-agent` | JavaScript / Node 24 | OpenAI Agents SDK tools and an in-memory model, tool, model turn |
 | `java-tool-agent` | Java 21 / Maven | HttpClient and Gson model, tool loop with JUnit tests |
 | `go-tool-agent` | Go 1.24+ | Standard-library model, tool loop with tests |
@@ -381,14 +391,15 @@ Problems with what the skills *do* belong upstream at [microsoft/agent365-skills
 
 ## Verification
 
-Built against upstream `agent365-skills` v1.0.2 and verified on Windows 11.
+Built against upstream `agent365-skills` v1.1.0 and verified on Windows 11. Most live tenant runs below were made with v1.0.2, before Microsoft moved telemetry to the S2S route.
 
 | Area | What was checked |
 |---|---|
 | Discovery | GitHub Copilot CLI 1.0.89 lists all sixteen skills from the extracted folder with no install step. Claude Code listed all fifteen before `iam-provisioning` was added, which uses the same folder layout. Copilot loads referenced files by relative path, which shows the path rewrites work outside Claude Code. |
 | Onboarding | A Python agent taken end to end through Copilot CLI on a live tenant: blueprint, agent identity, eleven delegated permission grants, observability, Work IQ tools, messaging endpoint, published package, and the agent answering in Teams. |
 | Node.js and .NET | Both taken through Copilot CLI on the same tenant. The Node run showed the exporter switch and the per-turn token refresh landing in generated code. The .NET run exercised the validator's exporter and per-turn registration checks on a hosted agent. |
-| Java | The `add-java-agent` output compiles on JDK 21 and runs: the health check returns 200, and anonymous or forged requests return 401. Its OTLP encoder matches the Python SDK's output field by field. |
+| Java | The `add-java-agent` output compiles on JDK 21 and runs: the health check returns 200, and anonymous or forged requests return 401. Its OTLP encoder matches the Python SDK's output field by field. Its token provider and exporter, copied from the add-on, obtained an app-only token for a live agent identity and exported a span over the S2S route, which Agent 365 accepted. |
+| S2S telemetry | The `python-teammate` example, on SDK 2.0, obtained an app-only token for a live agent identity through its hosting connection and exported a span over the S2S route: HTTP 200, accepted by every sink, no rejected spans. |
 | Shared helpers | The MCP server check and the turn-reply helpers were run against the real Python, Node.js and .NET SDKs, and CI runs the shipped code on every build. |
 | Examples | CI builds all seven offline and runs their tests on every push, Go and Rust included. |
 | Reproducible build | CI rebuilds the kit from the upstream commit it records, and fails if the committed kit, manifest or checksums differ by a single byte, or if the tag and version fields disagree. |

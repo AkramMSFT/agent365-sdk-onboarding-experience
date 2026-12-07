@@ -201,6 +201,7 @@ class GenericAgentHost:
         self._agent = agent
         self._adapter: CloudAdapter | None = None
         self._app: AgentApplication | None = None
+        self._connection_manager: MsalConnectionManager | None = None
 
     def _build_authorization_handlers(self) -> dict[str, AuthHandler] | None:
         if not AUTH_HANDLER_NAME:
@@ -252,17 +253,15 @@ class GenericAgentHost:
         request = Request(content=text, session_id=conversation_id or "session",
                           conversation_id=conversation_id or "conversation", channel=Channel(name=channel_name))
 
-        # Register an OBO-exchanged token for the span exporter on each turn. Observability setup
-        # wires AgenticTokenCache as the resolver, but nothing registers a token without this.
-        if AUTH_HANDLER_NAME and tenant_id and agent_id and self._authorization is not None:
+        # Telemetry exports over the S2S route with an app-only token for this turn's agent
+        # identity. The exporter's resolver only reads a cache, so fill it once per turn. The
+        # resolver comes from instrument-observability; a delegated token would be refused.
+        obs_tokens = getattr(core, "OBS_TOKENS", None)
+        if obs_tokens is not None and tenant_id and agent_id and self._connection_manager is not None:
             try:
-                from microsoft.opentelemetry.a365.hosting.token_cache_helpers import AgenticTokenStruct
-                from microsoft_agents_a365.runtime.environment_utils import get_observability_authentication_scope
-                core._token_cache.register_observability(agent_id, tenant_id,
-                    AgenticTokenStruct(authorization=self._authorization, turn_context=context, auth_handler_name=AUTH_HANDLER_NAME),
-                    get_observability_authentication_scope())
+                await obs_tokens.prefetch(self._connection_manager, tenant_id, agent_id)
             except Exception as err:
-                logger.warning("Observability token not registered for this turn: %s", err)
+                logger.warning("Observability token unavailable for this turn: %s", type(err).__name__)
 
         typing = True
         async def typing_loop():
@@ -302,6 +301,7 @@ class GenericAgentHost:
         try:
             cfg = load_configuration_from_env(os.environ)        # CONNECTIONS__* / CONNECTIONSMAP__*
             cm = MsalConnectionManager(**cfg)
+            self._connection_manager = cm
             self._adapter = CloudAdapter(connection_manager=cm)
             # The SDK's default hook sends the raw exception text to the user.
             self._adapter.on_turn_error = send_turn_error

@@ -127,19 +127,20 @@ AskUserQuestion:
 
 After detection, immediately verify the required build tool is installed:
 
-**For .NET** — check `dotnet --version`. If missing or below 8.0:
+**For .NET** — check `dotnet --version`. If missing or below 10.0:
 ```
 AskUserQuestion:
-  question: "dotnet SDK 8.0+ is required but not found. Install it now?"
+  question: "dotnet SDK 10.0+ is required but not found. Install it now?"
   options:
     - "Yes — install it for me"
     - "No — I'll install manually and re-run"
 ```
 If yes, show the appropriate command for the detected OS and ask the user to run it:
 ```
-Windows:      winget install Microsoft.DotNet.SDK.8
+Windows:      winget install Microsoft.DotNet.SDK.10
 macOS:        brew install --cask dotnet-sdk
-Linux:        sudo apt-get update && sudo apt-get install -y dotnet-sdk-8.0
+Linux:        sudo apt-get update && sudo apt-get install -y dotnet-sdk-10.0
+              (Ubuntu 22.04: run `sudo add-apt-repository ppa:dotnet/backports` first)
               (or: https://learn.microsoft.com/en-us/dotnet/core/install/linux)
 All:          https://dotnet.microsoft.com/download
 ```
@@ -343,10 +344,11 @@ Tell the user:
 >   [Agent365Exporter] Partitioned into K identity groups (X spans skipped)
 >   Agent365ExporterCore: Obtained token for agent <agentId> tenant <tenantId>.
 >   Agent365ExporterCore: Sending chunk 1 of 1 (J spans, B bytes)
->       to https://agent365.svc.cloud.microsoft/observability/tenants/<tenant>/otlp/agents/<agent>/traces?api-version=1.
+>       to https://agent365.svc.cloud.microsoft/observabilityService/tenants/<tenant>/otlp/agents/<agent>/traces?api-version=1.
 >   Agent365ExporterCore: HTTP 200 exporting spans. 'x-ms-correlation-id': '<guid>'.
 >   ```
 >   The `HTTP 200 exporting spans` line is the definitive confirmation that traces reached the A365 backend.
+>   The URL must contain `/observabilityService/` (the S2S route every auth mode uses). `/observability/` means the S2S route flag is missing (`useS2SEndpoint: true` / `a365_use_s2s_endpoint=True` / `o.Agent365.UseS2SEndpoint = true`). A 403 `insufficient_scope` from the S2S route with an app-only token means the service could not authorize the agent by registration and it has no `OtelWrite` application role. For blueprint agents, run `a365 setup all --agent-registration-only`. For AI Teammates, a Global Administrator grants the `OtelWrite` application role on the Blueprint (see `instrument-observability`).
 >   `Partitioned into K identity groups` should show `K >= 1` for at least one batch after a Teams turn — if it's always `0`, the agent/tenant ID is missing from baggage (likely the `Guid.Empty` fallback bug — verify `instrument-observability` was followed correctly).
 >   To see these logs you need `Microsoft.Agents.A365.Observability: Debug` (or lower) in `appsettings.json`'s `Logging:LogLevel`.
 >
@@ -412,7 +414,7 @@ To stop: Ctrl+C in the agent terminal.
 | Tool | Required | Install |
 |------|----------|---------|
 | `agentsplayground` | Yes (all stacks) | `npm install -g @microsoft/m365agentsplayground` |
-| `dotnet` (8.0+) | .NET only | Windows: `winget install Microsoft.DotNet.SDK.8` · macOS: `brew install --cask dotnet-sdk` · Linux: see https://learn.microsoft.com/en-us/dotnet/core/install/linux |
+| `dotnet` (10.0+) | .NET only | Windows: `winget install Microsoft.DotNet.SDK.10` · macOS: `brew install --cask dotnet-sdk` · Linux: see https://learn.microsoft.com/en-us/dotnet/core/install/linux |
 | `node` / `npm` (18+) | All stacks (agentsplayground requires npm) | Windows: `winget install OpenJS.NodeJS.LTS` · macOS: `brew install node` · Linux: `apt install nodejs npm` · https://nodejs.org |
 | `python3` or `python` (3.11+) | Python only | Windows: `winget install Python.Python.3.11` · macOS: `brew install python@3.11` · Linux: `apt install python3.11` · https://python.org |
 

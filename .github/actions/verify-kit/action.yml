@@ -4,7 +4,7 @@ description: Exercises a freshly built kit beyond the build's own checks. Expect
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 24
 
@@ -49,6 +49,12 @@ runs:
         for f in a365-kit.config.json .github/copilot-instructions.md; do
           if [ "$(head -c 3 "$f" | od -An -tx1 | tr -d ' \n')" = "efbbbf" ]; then echo "bash wrote a byte-order mark to $f"; exit 1; fi
         done
+
+    - name: Launchers verify an update's SHA-256 checksum
+      shell: pwsh
+      run: |
+        $zip = (Resolve-Path "agent365-onboarding-kit-v$((Get-Content build/kit.version -Raw).Trim()).zip").Path
+        ./build/Test-UpdateChecksum.ps1 -Zip $zip -Work (Join-Path $env:RUNNER_TEMP 'update-checksum')
 
     - name: Validators run
       shell: pwsh
